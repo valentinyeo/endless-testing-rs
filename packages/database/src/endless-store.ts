@@ -393,10 +393,7 @@ export const makeSqliteEndlessStore = (
     }
   ),
   recordVariantMetric: Effect.fn("EndlessStore.recordVariantMetric")(
-    function* recordVariantMetric(
-      variantId: string,
-      kind: VariantMetricKind
-    ) {
+    function* recordVariantMetric(variantId: string, kind: VariantMetricKind) {
       const increment =
         kind === "impression"
           ? { impressions: sql`${variants.impressions} + 1` }
@@ -422,31 +419,31 @@ export const makeSqliteEndlessStore = (
       );
     }
   ),
-  upsertDomain: Effect.fn("EndlessStore.upsertDomain")(
-    function* upsertDomain(input: UpsertDomainInput) {
-      const host = normalizeStoredHost(input.host);
+  upsertDomain: Effect.fn("EndlessStore.upsertDomain")(function* upsertDomain(
+    input: UpsertDomainInput
+  ) {
+    const host = normalizeStoredHost(input.host);
 
-      yield* attempt("upsertDomain", () =>
-        db
-          .insert(domains)
-          .values({
-            createdAt: input.nowMs,
-            host,
-            id: input.id,
-            name: input.name,
-            ownerId: input.ownerId,
-            updatedAt: input.nowMs,
-          })
-          .onConflictDoNothing({ target: domains.host })
-      );
+    yield* attempt("upsertDomain", () =>
+      db
+        .insert(domains)
+        .values({
+          createdAt: input.nowMs,
+          host,
+          id: input.id,
+          name: input.name,
+          ownerId: input.ownerId,
+          updatedAt: input.nowMs,
+        })
+        .onConflictDoNothing({ target: domains.host })
+    );
 
-      const rows = yield* attempt("upsertDomain", () =>
-        db.select().from(domains).where(eq(domains.host, host)).limit(1)
-      );
+    const rows = yield* attempt("upsertDomain", () =>
+      db.select().from(domains).where(eq(domains.host, host)).limit(1)
+    );
 
-      return yield* requireRow("upsertDomain", rows);
-    }
-  ),
+    return yield* requireRow("upsertDomain", rows);
+  }),
   verifyApiToken: Effect.fn("EndlessStore.verifyApiToken")(
     function* verifyApiToken(tokenPrefix: string, tokenHash: string) {
       const rows = yield* attempt("verifyApiToken", () =>
