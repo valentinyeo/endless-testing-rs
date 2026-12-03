@@ -30,7 +30,7 @@ jobs:
           node-version: 24.18.0
       - name: Check portable paths
         env:
-          PATH_FENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PATH_FENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }}
         run: node scripts/path-fence.ts --base "$PATH_FENCE_BASE"
       - name: Enable corepack pnpm
         run: corepack enable && corepack prepare pnpm@11.29.0 --activate
