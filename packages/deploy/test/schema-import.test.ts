@@ -62,4 +62,29 @@ it.layer(NodeServices.layer)((test) => {
       }),
     { timeout: 60_000 }
   );
+
+  test.effect("the schema declares every production key and no live secret", () =>
+    Effect.gen(function* schemaDeclaresProductionKeys() {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const schema = yield* fileSystem.readFileString(
+        `${repository}.env.schema`
+      );
+
+      expect(requiredProdKeys(schema).toSorted()).toStrictEqual([
+        "ALCHEMY_PROFILE",
+        "ANTHROPIC_API_KEY",
+        "BETTER_AUTH_SECRET",
+        "RESEND_API_KEY",
+        "RESEND_FROM_EMAIL",
+        "STRIPE_SECRET_KEY",
+        "STRIPE_WEBHOOK_SECRET",
+      ]);
+      expect(
+        ["@gmail.com", "sk_live_", "whsec_", "sk-ant-"].filter((token) =>
+          schema.includes(token)
+        )
+      ).toStrictEqual([]);
+      expect(/=re_/u.test(schema)).toBe(false);
+    })
+  );
 });
