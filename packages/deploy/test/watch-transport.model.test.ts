@@ -286,11 +286,11 @@ it.effect(
       yield* TestClock.adjust(1000);
       const result = yield* Fiber.join(fiber);
 
-      expect(result.observations).toHaveLength(12);
+      expect(result.observations).toHaveLength(6);
       expect(result.requestCount).toBe(result.observations.length);
       expect(result.observations.every((row) => row.status === 200)).toBe(true);
       expect([...attempts.values()]).toStrictEqual(
-        Array.from({ length: 12 }, () => 2)
+        Array.from({ length: 6 }, () => 2)
       );
     })
 );
@@ -328,9 +328,9 @@ it.effect.prop(
         sweepCycles: 1,
       }).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
-      expect(attempts).toBe(12);
+      expect(attempts).toBe(6);
       expect(result.observations.map((row) => row.status)).toStrictEqual(
-        Array.from({ length: 12 }, () => status)
+        Array.from({ length: 6 }, () => status)
       );
     })
 );

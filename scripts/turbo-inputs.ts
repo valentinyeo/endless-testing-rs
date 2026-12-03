@@ -419,7 +419,7 @@ const moduleResolver = (root: string) => {
       };
     }
 
-    if (specifier === "virtual:reader-effect-ui-assets") {
+    if (specifier === "virtual:effect-ui-assets") {
       return {
         files: [path.resolve(root, "apps/web/effect-ui.ts")],
         unresolved: false,

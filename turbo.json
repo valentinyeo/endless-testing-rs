@@ -144,6 +144,39 @@
       ],
       "outputs": []
     },
+    "@endless-testing/infra#typecheck": {
+      "dependsOn": [
+        "^typecheck"
+      ],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/apps/web/src/website.ts"
+      ]
+    },
+    "@endless-testing/infra#typecheck:fast": {
+      "dependsOn": [
+        "^typecheck:fast"
+      ],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/apps/web/src/website.ts"
+      ]
+    },
+    "@endless-testing/infra#typecheck:tsc": {
+      "dependsOn": [
+        "^typecheck:tsc"
+      ],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/apps/web/src/website.ts"
+      ]
+    },
     "@endless-testing/infra#test": {
       "dependsOn": [
         "^build",
@@ -235,7 +268,8 @@
       ],
       "outputs": [],
       "inputs": [
-        "$TURBO_DEFAULT$"
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/README.md"
       ]
     },
     "@endless-testing/cli#build": {
@@ -257,7 +291,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
-        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts"
+        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
       ]
     },
     "@endless-testing/deploy#typecheck:tsc": {
@@ -268,7 +303,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
-        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts"
+        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
       ]
     },
     "@endless-testing/deploy#typecheck:fast": {
@@ -279,7 +315,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
-        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts"
+        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
       ]
     },
     "@endless-testing/deploy#test": {
@@ -291,7 +328,8 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/*",
         "$TURBO_ROOT$/.env.schema",
-        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts"
+        "$TURBO_ROOT$/packages/auth/src/unauthenticated.ts",
+        "$TURBO_ROOT$/packages/core/test/fixtures/fence-message.ts"
       ]
     },
     "@endless-testing/web#test": {
