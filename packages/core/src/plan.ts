@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-export const Plan = Schema.Struct({
+export const PlanSchema = Schema.Struct({
   annualBilledUsd: Schema.Int,
   annualMonthlyUsd: Schema.Int,
   dashboardUrl: Schema.String,
@@ -9,7 +9,7 @@ export const Plan = Schema.Struct({
   trialDays: Schema.Int,
 });
 
-export type Plan = typeof Plan.Type;
+export type Plan = typeof PlanSchema.Type;
 
 export const PLAN: Plan = {
   annualBilledUsd: 2988,

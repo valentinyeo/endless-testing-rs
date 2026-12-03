@@ -39,7 +39,7 @@ jobs:
       - name: Check, test and build
         env:
           LANDMINES_BASE: ${{ github.event.pull_request.base.sha }}
-        run: pnpm turbo run check test build --concurrency=2 --summarize
+        run: pnpm turbo run check test build --concurrency=2 --summarize --continue=dependencies-successful
       - name: Report web Worker bundle size
         if: always()
         run: if [ -d apps/web/dist ]; then du -sh apps/web/dist; fi

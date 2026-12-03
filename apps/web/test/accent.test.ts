@@ -28,8 +28,6 @@ const accentMappings = new Set(["--color-accent: var(--accent);"]);
 
 const pinkOnce = /#(?:ff1493|c8006e|ff69b4)\b/iu;
 
-const accentTokenLine = /^--accent:/u;
-
 const accentCssViolations = (file: string, source: string) =>
   file.endsWith(".css")
     ? source.split("\n").flatMap((rawLine) => {
@@ -47,7 +45,7 @@ const pinkCssViolations = (source: string) =>
   source.split("\n").flatMap((rawLine) => {
     const line = rawLine.trim();
 
-    return pinkOnce.test(line) && !accentTokenLine.test(line) ? [line] : [];
+    return pinkOnce.test(line) && !line.startsWith("--accent:") ? [line] : [];
   });
 
 const accentViolations = (source: string) => [

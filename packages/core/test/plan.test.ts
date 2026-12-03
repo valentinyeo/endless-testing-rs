@@ -1,11 +1,11 @@
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
-import { PLAN, Plan, annualSavingsUsd, describePlan } from "../src/plan.js";
+import { PLAN, PlanSchema, annualSavingsUsd, describePlan } from "../src/plan.js";
 
 it.effect("PLAN decodes through its own schema", () =>
   Effect.gen(function* decodesPlan() {
-    const decoded = yield* Schema.decodeUnknownEffect(Plan)(PLAN);
+    const decoded = yield* Schema.decodeUnknownEffect(PlanSchema)(PLAN);
     expect(decoded).toEqual(PLAN);
   })
 );

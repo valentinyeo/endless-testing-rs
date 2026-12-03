@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 
 import { NodeHttpServer } from "@effect/platform-node";
 import { toHttpApi, toToolkit } from "@endless-testing/capability";
-import { capabilities } from "@endless-testing/core";
+import { capabilities as coreCapabilities } from "@endless-testing/core";
 import { Layer, Logger } from "effect";
 import { McpServer } from "effect/ai";
 import { HttpRouter } from "effect/http";
@@ -12,11 +12,11 @@ import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 import { mcpProtocols } from "./mcp-protocols.js";
 import { VERSION } from "./version.js";
 
-export { capabilities };
+export { capabilities } from "@endless-testing/core";
 
-export const http = toHttpApi("EndlessTesting", capabilities);
+export const http = toHttpApi("EndlessTesting", coreCapabilities);
 
-export const tools = toToolkit(capabilities);
+export const tools = toToolkit(coreCapabilities);
 
 export const routes = Layer.merge(
   HttpApiBuilder.layer(http.api, { openapiPath: "/openapi.json" }).pipe(
