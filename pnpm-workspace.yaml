@@ -1,0 +1,16 @@
+verifyDepsBeforeRun: error
+
+overrides:
+  kysely: 0.29.9
+
+packages:
+  - "apps/*"
+  - "packages/*"
+
+allowBuilds:
+  "@google/genai": true
+  esbuild: true
+  lefthook: true
+  msgpackr-extract: true
+  protobufjs: true
+  workerd: true

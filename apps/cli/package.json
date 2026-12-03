@@ -1,0 +1,31 @@
+{
+  "name": "@endless-testing/cli",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "endless-testing": "./bin/endless-testing"
+  },
+  "type": "module",
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "typecheck:fast": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "cli": "pnpm run --silent build && node dist/cli.js",
+    "check": "pnpm run typecheck",
+    "pretest": "pnpm run --silent build"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@endless-testing/capability": "workspace:*",
+    "@endless-testing/core": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

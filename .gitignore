@@ -1,0 +1,31 @@
+node_modules/
+.pnpm-store/
+dist/
+.turbo/
+coverage/
+.rat/
+**/.alchemy/bundles/
+**/.alchemy/local/
+**/.alchemy/log/
+**/.alchemy/version-check.json
+.pi/notes-bridge/
+# pi-notes regenerates this default on startup; canonical Brain procedures
+# live in .pi/APPEND_SYSTEM.md
+BRAIN.md
+
+# Shallow source mirrors (populate via ./scripts/vendor-agent-sources.sh)
+.agent_sources/github.com/
+.agent-sources/
+
+.pi-subagents/
+*.log
+.DS_Store
+
+# varlock: keep .env.schema, exclude local values and generated types
+.env
+.env.local
+.env.*.local
+env.d.ts
+
+# Muster packet reports and notes in worker clones
+.pi/muster/

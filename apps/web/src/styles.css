@@ -1,0 +1,32 @@
+@import "./tailwind.css";
+
+@layer rat-base {
+  :root {
+    color-scheme: light dark;
+    --accent: #ff1493;
+    --surface: light-dark(#f4f4f5, #1f1f2b);
+    --rule: light-dark(#d4d4d8, #3a3a4a);
+    --rule-strong: light-dark(#a1a1aa, #5c5c70);
+    --text-muted: light-dark(#52525b, #b4b4c0);
+    --pressed: light-dark(#18181b, #f4f4f5);
+    --on-pressed: light-dark(#fafafa, #18181b);
+    --space-tight: 0.5rem;
+    --space-small: 1rem;
+    --space-section: 2rem;
+  }
+
+  html {
+    background: Canvas;
+    color: CanvasText;
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  #root {
+    display: contents;
+  }
+}

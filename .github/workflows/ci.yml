@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TURBO_RUN_SUMMARY: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Use Node.js 24.18.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+      - name: Check portable paths
+        env:
+          PATH_FENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/path-fence.ts --base "$PATH_FENCE_BASE"
+      - name: Enable corepack pnpm
+        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check, test and build
+        env:
+          LANDMINES_BASE: ${{ github.event.pull_request.base.sha }}
+        run: pnpm turbo run check test build --concurrency=2 --summarize
+      - name: Report web Worker bundle size
+        if: always()
+        run: if [ -d apps/web/dist ]; then du -sh apps/web/dist; fi
+      - name: Upload Turbo run summaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: turbo-runs
+          path: .turbo/runs/*.json
+          include-hidden-files: true
+          if-no-files-found: ignore
