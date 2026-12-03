@@ -45,7 +45,7 @@
     {
       "budget": [
         "test",
-        ["no imported schema supplies a value for a key production must set"],
+        ["the schema supplies no value for a key production must set"],
         "timeout",
         "60000"
       ],
