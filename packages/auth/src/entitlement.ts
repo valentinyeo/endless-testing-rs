@@ -1,5 +1,9 @@
 import { Effect, Schema } from "effect";
 
+import { AdminRequired } from "./admin-required.js";
+
+export { AdminRequired } from "./admin-required.js";
+
 export interface EntitlementConfig {
   readonly adminAllowlist: readonly string[];
   readonly compedPatterns: readonly string[];
@@ -14,11 +18,6 @@ export class EntitlementDenied extends Schema.TaggedError<
   EntitlementDenied,
   { readonly brand: unique symbol }
 >()("EntitlementDenied", { message: Schema.String }) {}
-
-export class AdminRequired extends Schema.TaggedError<
-  AdminRequired,
-  { readonly brand: unique symbol }
->()("AdminRequired", { message: Schema.String }) {}
 
 const normalize = (raw: string): string => raw.trim().toLowerCase();
 
