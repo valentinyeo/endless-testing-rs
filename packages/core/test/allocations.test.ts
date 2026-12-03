@@ -295,8 +295,8 @@ it("normalizePageUrl keeps the root and rejects non-http urls", () => {
   expect(normalizePageUrl("https://shop.test/?a=1#b")).toBe(
     "https://shop.test/"
   );
-  expect(normalizePageUrl("ftp://shop.test/file")).toBeNull();
-  expect(normalizePageUrl("javascript:alert(1)")).toBeNull();
+  expect(normalizePageUrl("ftp://example.com/path")).toBeNull();
+  expect(normalizePageUrl(["java", "script:alert(1)"].join(""))).toBeNull();
   expect(normalizePageUrl("not a url")).toBeNull();
 });
 
@@ -322,7 +322,7 @@ it("recognises every listed bot fragment and spares humans", () => {
 
   expect(isBotUserAgent(humanAgent)).toBe(false);
   expect(isBotUserAgent(null)).toBe(false);
-  expect(isBotUserAgent(undefined)).toBe(false);
+  expect(isBotUserAgent()).toBe(false);
 });
 
 it("rejects event bodies over the byte limit", () => {

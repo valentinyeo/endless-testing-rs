@@ -50,7 +50,7 @@ const depsWith = (
   recorded: EventIngest[] = []
 ): EdgeApiDeps => ({
   getSnapshot: () => Effect.succeed(snapshot),
-  nowIso: () => "2026-01-01T00:00:00.000Z",
+  nowIso: () => Effect.succeed("2026-01-01T00:00:00.000Z"),
   recordEvent: (event) =>
     Effect.sync(() => {
       recorded.push(event);
@@ -86,9 +86,9 @@ const Rows = Schema.Array(
 );
 
 const rowsOf = Effect.fn("test.rows")(function* rowsOf(response: Response) {
-  const body = yield* Effect.promise(() => response.json());
+  const text = yield* Effect.promise(() => response.text());
 
-  return yield* Schema.decodeUnknownEffect(Rows)(body);
+  return yield* Schema.decodeEffect(Schema.fromJsonString(Rows))(text);
 });
 
 const known = (value: Readonly<Record<string, string>>) =>
@@ -212,6 +212,7 @@ it.effect("allocations are a flat array and hash-sticky per visitor", () =>
     const path = `/api/tests/by-url-allocations?url=${encodeURIComponent(
       "https://shop.test/pricing/?utm=1#top"
     )}&vid=visitor-1`;
+
     const deps = depsWith(snapshotOf([runningTest]));
     const first = yield* call(path, {}, deps);
     const second = yield* call(path, {}, deps);
@@ -235,6 +236,7 @@ it.effect("known allocations stick and anonymous visitors sample fresh", () =>
     const base = `/api/tests/by-url-allocations?url=${encodeURIComponent(
       "https://shop.test/pricing"
     )}`;
+
     const deps = depsWith(snapshotOf([runningTest]));
 
     const sticky = yield* call(

@@ -29,7 +29,7 @@ export const BOT_UA_FRAGMENTS: readonly string[] = [
   "smoke-test",
 ];
 
-export const isBotUserAgent = (ua: string | null | undefined): boolean => {
+export const isBotUserAgent = (ua?: string | null): boolean => {
   if (ua === null || ua === undefined || ua.length === 0) {
     return false;
   }
@@ -68,7 +68,7 @@ const decodeBase64UrlBytes = (encoded: string): Uint8Array | null => {
   let accumulator = 0;
   let bits = 0;
 
-  for (const char of encoded.replace(/=+$/u, "")) {
+  for (const char of encoded.replaceAll("=", "")) {
     const index = base64UrlAlphabet.indexOf(char);
 
     if (index === -1) {
@@ -205,19 +205,19 @@ export const randBeta = (
   return total > 0 ? x / total : alpha / (alpha + beta);
 };
 
-export type ThompsonArmInput = {
+export interface ThompsonArmInput {
   readonly conversions: number;
   readonly impressions: number;
   readonly variantId: string;
-};
+}
 
-export type ThompsonScore = {
+export interface ThompsonScore {
   readonly alpha: number;
   readonly beta: number;
   readonly ctrObserved: number;
   readonly score: number;
   readonly variantId: string;
-};
+}
 
 export const thompsonRank = (
   inputs: readonly ThompsonArmInput[],
@@ -250,7 +250,7 @@ export const AllocationSourceSchema = Schema.Literals([
 
 export type AllocationSource = typeof AllocationSourceSchema.Type;
 
-export type AllocationCandidateVariant = {
+export interface AllocationCandidateVariant {
   readonly changes: readonly VariantChange[];
   readonly conversions: number;
   readonly css: string | null;
@@ -259,16 +259,16 @@ export type AllocationCandidateVariant = {
   readonly isControl: boolean;
   readonly js: string | null;
   readonly key: string;
-};
+}
 
-export type AllocationCandidateTest = {
+export interface AllocationCandidateTest {
   readonly id: string;
   readonly mode: "running" | "winner";
   readonly selector: string | null;
   readonly variants: readonly AllocationCandidateVariant[];
-};
+}
 
-export type AllocationCandidateSnapshot = {
+export interface AllocationCandidateSnapshot {
   readonly domainId: string | null;
   readonly generatedAt: number;
   readonly killSwitchActive: boolean;
@@ -276,9 +276,9 @@ export type AllocationCandidateSnapshot = {
   readonly schemaVersion: 3;
   readonly tests: readonly AllocationCandidateTest[];
   readonly url: string;
-};
+}
 
-export type AllocationRow = {
+export interface AllocationRow {
   readonly allocationSource: AllocationSource;
   readonly changes: readonly VariantChange[];
   readonly css: string | null;
@@ -290,12 +290,12 @@ export type AllocationRow = {
   readonly selector: string | null;
   readonly testId: string;
   readonly variantId: string;
-};
+}
 
-type PickedVariant = {
+interface PickedVariant {
   readonly source: AllocationSource;
   readonly variant: AllocationCandidateVariant;
-};
+}
 
 const pickVariant = (
   test: AllocationCandidateTest,

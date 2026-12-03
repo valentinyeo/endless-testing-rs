@@ -8,18 +8,18 @@ import type {
   AllocationCandidateSnapshot,
   EventIngest,
 } from "@endless-testing/core/allocations";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import { securityHeaders } from "./security.js";
 
-export type EdgeApiDeps = {
+export interface EdgeApiDeps {
   readonly getSnapshot: (
     canonicalUrl: string
   ) => Effect.Effect<AllocationCandidateSnapshot | null>;
-  readonly nowIso: () => string;
+  readonly nowIso: () => Effect.Effect<string>;
   readonly recordEvent: (event: EventIngest) => Effect.Effect<void>;
   readonly sdkBody: string;
-};
+}
 
 const fallbackSdkBody = [
   "(function(){",
@@ -34,7 +34,7 @@ const fallbackSdkBody = [
 
 export const defaultEdgeApiDeps: EdgeApiDeps = {
   getSnapshot: () => Effect.succeed(null),
-  nowIso: () => new Date().toISOString(),
+  nowIso: () => DateTime.now.pipe(Effect.map(DateTime.formatIso)),
   recordEvent: () => Effect.void,
   sdkBody: fallbackSdkBody,
 };
@@ -147,12 +147,14 @@ export const handleEdgeApiRequest = Effect.fn("edgeApi.handle")(
     }
 
     if (request.method === "GET" && pathname === "/api/health") {
+      const timestamp = yield* deps.nowIso();
+
       return jsonText(
         JSON.stringify({
           ok: true,
           runtime: "cloudflare-workers",
           service: "endlesstesting-api",
-          timestamp: deps.nowIso(),
+          timestamp,
         }),
         200
       );
