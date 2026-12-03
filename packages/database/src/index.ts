@@ -26,3 +26,26 @@ export type {
   RunLogEntry,
   RunOutcome,
 } from "./model.js";
+
+export {
+  EndlessStore,
+  EndlessStoreError,
+  makeSqliteEndlessStore,
+} from "./endless-store.js";
+
+export type {
+  ApiTokenRecord,
+  CreateApiTokenInput,
+  CreateTestInput,
+  CreateTestRunInput,
+  CreateVariantInput,
+  DomainRecord,
+  EndlessStoreShape,
+  KillSwitchResult,
+  RateLimitOutcome,
+  TestRecord,
+  TestRunRecord,
+  UpsertDomainInput,
+  VariantMetricKind,
+  VariantRecord,
+} from "./endless-store.js";

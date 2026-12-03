@@ -14,3 +14,15 @@ export {
 } from "./current-person-middleware.js";
 
 export { Unauthenticated } from "./unauthenticated.js";
+
+export {
+  AdminRequired,
+  EntitlementDenied,
+  assertAdmin,
+  assertEntitled,
+} from "./entitlement.js";
+
+export type {
+  EntitlementCheckInput,
+  EntitlementConfig,
+} from "./entitlement.js";
