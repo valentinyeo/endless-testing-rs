@@ -39,8 +39,7 @@ export const postDeployChecks = Effect.fn("postDeployChecks")(
             Effect.map(
               (response) =>
                 response.status === 200 &&
-                response.headers["content-type"]?.includes("text/html") ===
-                  true
+                response.headers["content-type"]?.includes("text/html") === true
             )
           )
       ),

@@ -228,7 +228,8 @@ const unprintable = {
     ).some((code) => controlCodes.has(code)),
 };
 
-const failingProbe = (path: string) => path === "/r/4" || path === "/robots.txt";
+const failingProbe = (path: string) =>
+  path === "/r/4" || path === "/robots.txt";
 
 it.prop(
   "a stored body never holds a control character other than newline or tab",

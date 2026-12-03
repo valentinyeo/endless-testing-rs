@@ -29,11 +29,13 @@ const billingButton = (h: PlanHtml, model: PlanModel, billing: BillingValue) =>
     .children(billingNames[billing]);
 
 const heading = (h: PlanHtml, props: PlanPropsValue) =>
-  h.header.class(planStyles.header).children(
-    h.p.class(planStyles.eyebrow).children(trialLabel(props)),
-    h.el("h1").attrs({ class: planStyles.title }).children(props.name),
-    h.p.class(planStyles.lead).children(props.summary)
-  );
+  h.header
+    .class(planStyles.header)
+    .children(
+      h.p.class(planStyles.eyebrow).children(trialLabel(props)),
+      h.el("h1").attrs({ class: planStyles.title }).children(props.name),
+      h.p.class(planStyles.lead).children(props.summary)
+    );
 
 const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
   h.section

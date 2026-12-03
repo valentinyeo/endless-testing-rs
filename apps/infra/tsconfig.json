@@ -44,9 +44,5 @@
     "moduleResolution": "Bundler",
     "target": "ESNext"
   },
-  "include": [
-    "alchemy.run.ts",
-    "src/**/*.ts",
-    "test/**/*.ts"
-  ]
+  "include": ["alchemy.run.ts", "src/**/*.ts", "test/**/*.ts"]
 }

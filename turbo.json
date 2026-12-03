@@ -1,33 +1,19 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": [
-    "tsconfig.base.json"
-  ],
-  "globalPassThroughEnv": [
-    "pnpm_config_pm_on_fail"
-  ],
+  "globalDependencies": ["tsconfig.base.json"],
+  "globalPassThroughEnv": ["pnpm_config_pm_on_fail"],
   "remoteCache": {
     "signature": true
   },
   "tasks": {
     "typecheck": {
-      "dependsOn": [
-        "^typecheck"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md"
-      ],
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
     "typecheck:tsc": {
-      "dependsOn": [
-        "^typecheck:tsc"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md"
-      ],
+      "dependsOn": ["^typecheck:tsc"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
     "//#typecheck:tsc-scripts": {
@@ -40,20 +26,12 @@
       "outputs": []
     },
     "@endless-testing/web#typecheck:tsc": {
-      "dependsOn": [
-        "^build",
-        "^typecheck:tsc"
-      ],
+      "dependsOn": ["^build", "^typecheck:tsc"],
       "outputs": []
     },
     "typecheck:fast": {
-      "dependsOn": [
-        "^typecheck:fast"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md"
-      ],
+      "dependsOn": ["^typecheck:fast"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
     "//#typecheck:fast-scripts": {
@@ -66,31 +44,17 @@
       "outputs": []
     },
     "@endless-testing/web#typecheck:fast": {
-      "dependsOn": [
-        "^build",
-        "^typecheck:fast"
-      ],
+      "dependsOn": ["^build", "^typecheck:fast"],
       "outputs": []
     },
     "build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$"
-      ],
-      "outputs": [
-        "dist/**"
-      ]
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": ["dist/**"]
     },
     "test": {
-      "dependsOn": [
-        "build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md"
-      ],
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
     "//#lint": {
@@ -106,17 +70,12 @@
       "outputs": []
     },
     "//#test:turbo-summary": {
-      "inputs": [
-        "scripts/turbo-summary*.ts",
-        "package.json"
-      ],
+      "inputs": ["scripts/turbo-summary*.ts", "package.json"],
       "outputs": []
     },
     "//#check:landmines": {
       "cache": false,
-      "passThroughEnv": [
-        "LANDMINES_BASE"
-      ],
+      "passThroughEnv": ["LANDMINES_BASE"],
       "outputs": []
     },
     "//#check:release-age-exclusions": {
@@ -145,9 +104,7 @@
       "outputs": []
     },
     "@endless-testing/infra#typecheck": {
-      "dependsOn": [
-        "^typecheck"
-      ],
+      "dependsOn": ["^typecheck"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -156,9 +113,7 @@
       ]
     },
     "@endless-testing/infra#typecheck:fast": {
-      "dependsOn": [
-        "^typecheck:fast"
-      ],
+      "dependsOn": ["^typecheck:fast"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -167,9 +122,7 @@
       ]
     },
     "@endless-testing/infra#typecheck:tsc": {
-      "dependsOn": [
-        "^typecheck:tsc"
-      ],
+      "dependsOn": ["^typecheck:tsc"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -184,30 +137,18 @@
         "@endless-testing/web#test"
       ],
       "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/web/src/**"
-      ]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/src/**"]
     },
     "@endless-testing/web#build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        "dist/**"
-      ]
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
     },
     "@endless-testing/web#typecheck": {
-      "dependsOn": [
-        "^build",
-        "^typecheck"
-      ],
+      "dependsOn": ["^build", "^typecheck"],
       "outputs": []
     },
     "@endless-testing/core#test": {
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -221,9 +162,7 @@
       ]
     },
     "@endless-testing/core#typecheck": {
-      "dependsOn": [
-        "^typecheck"
-      ],
+      "dependsOn": ["^typecheck"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -235,9 +174,7 @@
       ]
     },
     "@endless-testing/core#typecheck:tsc": {
-      "dependsOn": [
-        "^typecheck:tsc"
-      ],
+      "dependsOn": ["^typecheck:tsc"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -249,9 +186,7 @@
       ]
     },
     "@endless-testing/core#typecheck:fast": {
-      "dependsOn": [
-        "^typecheck:fast"
-      ],
+      "dependsOn": ["^typecheck:fast"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -263,30 +198,17 @@
       ]
     },
     "@endless-testing/cli#test": {
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/README.md"
-      ]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md"]
     },
     "@endless-testing/cli#build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        "dist/**"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$"
-      ]
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": ["$TURBO_DEFAULT$"]
     },
     "@endless-testing/deploy#typecheck": {
-      "dependsOn": [
-        "^typecheck"
-      ],
+      "dependsOn": ["^typecheck"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -296,9 +218,7 @@
       ]
     },
     "@endless-testing/deploy#typecheck:tsc": {
-      "dependsOn": [
-        "^typecheck:tsc"
-      ],
+      "dependsOn": ["^typecheck:tsc"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -308,9 +228,7 @@
       ]
     },
     "@endless-testing/deploy#typecheck:fast": {
-      "dependsOn": [
-        "^typecheck:fast"
-      ],
+      "dependsOn": ["^typecheck:fast"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -320,9 +238,7 @@
       ]
     },
     "@endless-testing/deploy#test": {
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "outputs": [],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -333,14 +249,9 @@
       ]
     },
     "@endless-testing/web#test": {
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "outputs": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/*"
-      ]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/*"]
     }
   }
 }

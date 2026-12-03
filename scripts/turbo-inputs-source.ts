@@ -87,10 +87,7 @@ const parameterizedReadBoundaries = new Map(
     "packages/database/test/local-layers.ts": hashed(
       "packages/database/migrations/**"
     ),
-    "packages/deploy/src/local.ts": [
-      ...hashed(".env.schema"),
-      ...temporary(),
-    ],
+    "packages/deploy/src/local.ts": [...hashed(".env.schema"), ...temporary()],
     "packages/deploy/src/receipt-store.ts": temporary(),
     "packages/deploy/test/receipt-privacy.test.ts": temporary(),
     "packages/deploy/test/report.test.ts": temporary(),

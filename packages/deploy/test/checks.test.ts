@@ -9,7 +9,10 @@ import { postDeployChecks } from "../src/checks.js";
 it.effect.prop(
   "health requires the home page as HTML and a reachable robots.txt, and a trailing slash in the base changes nothing",
   {
-    homeContentType: Schema.Literals(["text/html; charset=utf-8", "text/plain"]),
+    homeContentType: Schema.Literals([
+      "text/html; charset=utf-8",
+      "text/plain",
+    ]),
     homeStatus: Schema.Literals([200, 404, 503]),
     robotsStatus: Schema.Literals([200, 404]),
     trailingSlash: Schema.Boolean,

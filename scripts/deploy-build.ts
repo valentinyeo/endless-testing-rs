@@ -27,10 +27,7 @@ const root = path.resolve(import.meta.dirname, "..");
 
 const stampPath = path.join(root, ".rat/deploy/build-stamp.json");
 
-const outputPatterns = [
-  "apps/*/dist/**",
-  "packages/*/dist/**",
-];
+const outputPatterns = ["apps/*/dist/**", "packages/*/dist/**"];
 
 const decodeStamp = Schema.decodeUnknownOption(
   Schema.fromJsonString(BuildStampSchema)
