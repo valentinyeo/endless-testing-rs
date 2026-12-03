@@ -138,7 +138,12 @@ it.prop(
       "blocking-safety-flag": {
         ...cleanInput,
         claimSafetyFlags: [
-          { reason: "r", severity: "blocking", text: "t", type: "claim" },
+          {
+            reason: "r",
+            severity: "blocking" as const,
+            text: "t",
+            type: "claim",
+          },
         ],
       },
       "cls-regression": { ...cleanInput, clsDeltaMs: magnitude },

@@ -1,20 +1,20 @@
+import { fileURLToPath } from "node:url";
+
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { drizzle } from "drizzle-orm/sql-js";
-import { Effect, FileSystem, Option, Path } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 import initSqlJs from "sql.js";
 
 import { makeSqliteEndlessStore } from "../src/endless-store.js";
-import type { EndlessStoreShape } from "../src/endless-store.js";
-import { databaseMigrationDirectory } from "../src/migrations.js";
+import type { EndlessStoreService } from "../src/endless-store.js";
 
 const withStore = <A, E>(
-  use: (store: EndlessStoreShape) => Effect.Effect<A, E>
+  use: (store: EndlessStoreService) => Effect.Effect<A, E>
 ) =>
   Effect.scoped(
     Effect.gen(function* withMigratedStore() {
       const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
       const SQL = yield* Effect.promise(() => initSqlJs());
 
       const database = yield* Effect.acquireRelease(
@@ -25,26 +25,34 @@ const withStore = <A, E>(
           })
       );
 
-      const migrationRoot = databaseMigrationDirectory("d1");
+      const initMigration = yield* fileSystem.readFileString(
+        fileURLToPath(
+          new URL(
+            "../migrations/d1/20260923161848_init/migration.sql",
+            import.meta.url
+          )
+        )
+      );
 
-      const directories = (yield* fileSystem.readDirectory(
-        migrationRoot
-      )).toSorted();
+      const endlessMigration = yield* fileSystem.readFileString(
+        fileURLToPath(
+          new URL(
+            "../migrations/d1/20261203000000_endless_testing/migration.sql",
+            import.meta.url
+          )
+        )
+      );
 
-      for (const directory of directories) {
-        const migration = yield* fileSystem.readFileString(
-          path.resolve(migrationRoot, directory, "migration.sql")
-        );
+      yield* Effect.sync(() => database.exec(initMigration));
 
-        yield* Effect.sync(() => database.exec(migration));
-      }
+      yield* Effect.sync(() => database.exec(endlessMigration));
 
       return yield* use(makeSqliteEndlessStore(drizzle(database)));
     })
   ).pipe(Effect.provide(NodeServices.layer));
 
 const seedRun = (
-  store: EndlessStoreShape,
+  store: EndlessStoreService,
   host: string,
   suffix: string,
   testStatus: string
@@ -108,7 +116,7 @@ it.effect("creates a domain once and finds it by normalized host", () =>
 
       expect(created.host).toBe("shop.example.com");
       expect(again.id).toBe("domain-a");
-      expect(Option.map(found, (domain) => domain.id)).toStrictEqual(
+      expect(found.pipe(Option.map((domain) => domain.id))).toStrictEqual(
         Option.some("domain-a")
       );
       expect(Option.isNone(missing)).toBe(true);
@@ -135,20 +143,20 @@ it.effect("the kill switch stops only that domain's active tests", () =>
       const other = yield* store.findDomainByHost("two.example.com");
 
       expect(result.stoppedTestIds).toStrictEqual(["test-one"]);
-      expect(Option.map(stopped, (test) => test.status)).toStrictEqual(
+      expect(stopped.pipe(Option.map((test) => test.status))).toStrictEqual(
         Option.some("stopped")
       );
-      expect(Option.map(stopped, (test) => test.emergencyStop)).toStrictEqual(
-        Option.some(true)
-      );
-      expect(Option.map(untouched, (test) => test.status)).toStrictEqual(
+      expect(
+        stopped.pipe(Option.map((test) => test.emergencyStop))
+      ).toStrictEqual(Option.some(true));
+      expect(untouched.pipe(Option.map((test) => test.status))).toStrictEqual(
         Option.some("running")
       );
       expect(
-        Option.map(flagged, (domain) => domain.killSwitchActive)
+        flagged.pipe(Option.map((domain) => domain.killSwitchActive))
       ).toStrictEqual(Option.some(true));
       expect(
-        Option.map(other, (domain) => domain.killSwitchActive)
+        other.pipe(Option.map((domain) => domain.killSwitchActive))
       ).toStrictEqual(Option.some(false));
     })
   )

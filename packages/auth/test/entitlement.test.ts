@@ -40,6 +40,7 @@ it.effect.prop(
       const email = `${local}@Other.TEST`;
 
       const withList = yield* assertAdmin(config, email).pipe(Effect.flip);
+
       const emptyList = yield* assertAdmin(
         { adminAllowlist: [], compedPatterns: [] },
         email

@@ -27,11 +27,9 @@ export type {
   RunOutcome,
 } from "./model.js";
 
-export {
-  EndlessStore,
-  EndlessStoreError,
-  makeSqliteEndlessStore,
-} from "./endless-store.js";
+export { EndlessStoreError } from "./endless-errors.js";
+
+export { EndlessStore, makeSqliteEndlessStore } from "./endless-store.js";
 
 export type {
   ApiTokenRecord,
@@ -40,7 +38,7 @@ export type {
   CreateTestRunInput,
   CreateVariantInput,
   DomainRecord,
-  EndlessStoreShape,
+  EndlessStoreService,
   KillSwitchResult,
   RateLimitOutcome,
   TestRecord,

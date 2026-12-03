@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
-import { Context, Effect, Option, Schema } from "effect";
+import type { SQLJsDatabase } from "drizzle-orm/sql-js";
+import { Context, Effect, Option } from "effect";
 
+import { EndlessStoreError } from "./endless-errors.js";
 import {
   accountApiTokens,
   domains,
@@ -21,13 +22,7 @@ export type VariantRecord = typeof variants.$inferSelect;
 
 export type ApiTokenRecord = typeof accountApiTokens.$inferSelect;
 
-export class EndlessStoreError extends Schema.TaggedError<
-  EndlessStoreError,
-  { readonly brand: unique symbol }
->()("EndlessStoreError", {
-  cause: Schema.Defect(),
-  operation: Schema.NonEmptyString,
-}) {}
+export { EndlessStoreError } from "./endless-errors.js";
 
 export interface UpsertDomainInput {
   readonly host: string;
@@ -91,7 +86,7 @@ export interface RateLimitOutcome {
 
 export type VariantMetricKind = "conversion" | "impression";
 
-export interface EndlessStoreShape {
+export interface EndlessStoreService {
   readonly upsertDomain: (
     input: UpsertDomainInput
   ) => Effect.Effect<DomainRecord, EndlessStoreError>;
@@ -144,7 +139,7 @@ export interface EndlessStoreShape {
 
 export class EndlessStore extends Context.Service<
   EndlessStore,
-  EndlessStoreShape
+  EndlessStoreService
 >()("@endless-testing/database/EndlessStore") {}
 
 const normalizeHostOnce = (raw: string): string => {
@@ -191,12 +186,9 @@ const optionalRow = <A>(rows: readonly A[]): Option.Option<A> => {
 
 const stoppableStatuses = ["running", "building", "paused"];
 
-export const makeSqliteEndlessStore = <
-  TKind extends "async" | "sync",
-  TRunResult,
->(
-  db: BaseSQLiteDatabase<TKind, TRunResult>
-): EndlessStoreShape => ({
+export const makeSqliteEndlessStore = (
+  db: SQLJsDatabase
+): EndlessStoreService => ({
   activateKillSwitch: Effect.fn("EndlessStore.activateKillSwitch")(
     function* activateKillSwitch(
       domainId: string,
