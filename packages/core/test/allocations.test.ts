@@ -346,9 +346,9 @@ it("rejects malformed json and invalid payloads", () => {
   expect(
     validateEventIngest(eventBody({ page_url: "ftp://shop.test" }), humanAgent)
   ).toEqual({ kind: "invalid_payload" });
-  expect(
-    validateEventIngest(eventBody({ revenue: -1 }), humanAgent)
-  ).toEqual({ kind: "invalid_payload" });
+  expect(validateEventIngest(eventBody({ revenue: -1 }), humanAgent)).toEqual({
+    kind: "invalid_payload",
+  });
   expect(
     validateEventIngest(eventBody({ revenue: 1_000_001 }), humanAgent)
   ).toEqual({ kind: "invalid_payload" });
