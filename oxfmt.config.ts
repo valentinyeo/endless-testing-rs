@@ -7,5 +7,6 @@ export default defineConfig({
     ...(ultracite.ignorePatterns ?? []),
     "skills/security-audit/**",
     "examples/**",
+    "apps/web/public/sdk-headless.js",
   ],
 });

@@ -19,6 +19,11 @@
       "import": "./dist/contracts.js",
       "default": "./dist/contracts.js"
     },
+    "./allocations": {
+      "types": "./src/allocations.ts",
+      "import": "./dist/allocations.js",
+      "default": "./dist/allocations.js"
+    },
     "./plan": {
       "types": "./src/plan.ts",
       "import": "./dist/plan.js",

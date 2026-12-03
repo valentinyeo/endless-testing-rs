@@ -18,6 +18,7 @@ export default defineConfig({
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/landmines/**",
     "skills/security-audit/**",
+    "apps/web/public/sdk-headless.js",
   ],
   jsPlugins: [
     createRequire(

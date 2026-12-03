@@ -1,3 +1,31 @@
+export {
+  AllocationSourceSchema,
+  BOT_UA_FRAGMENTS,
+  EventIngestSchema,
+  MAX_EVENT_BODY_BYTES,
+  allocateFromSnapshot,
+  isBotUserAgent,
+  normalizePageUrl,
+  parseKnownAllocations,
+  randBeta,
+  randGamma,
+  seededRng,
+  thompsonRank,
+  validateEventIngest,
+} from "./allocations.js";
+
+export type {
+  AllocationCandidateSnapshot,
+  AllocationCandidateTest,
+  AllocationCandidateVariant,
+  AllocationRow,
+  AllocationSource,
+  EventIngest,
+  EventIngestResult,
+  ThompsonArmInput,
+  ThompsonScore,
+} from "./allocations.js";
+
 export { AppConfig } from "./app-config.js";
 
 export { ConfigService } from "./config-service.js";

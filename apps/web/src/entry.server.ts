@@ -2,6 +2,7 @@ import { Cause, Effect, Schema } from "effect";
 import effectUiAssetManifest from "virtual:effect-ui-assets";
 
 import { EffectUiAssets } from "./server/document.js";
+import { handleEdgeApiRequest } from "./server/edge-api.js";
 import { renderPlanDocument } from "./server/plan-page.js";
 import { securityHeaders } from "./server/security.js";
 
@@ -25,6 +26,12 @@ const respond = Effect.fn("website.respond")(function* respond(
   request: Request
 ) {
   const { pathname } = new URL(request.url);
+
+  const apiResponse = yield* handleEdgeApiRequest(request);
+
+  if (apiResponse !== null) {
+    return apiResponse;
+  }
 
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Website pages accept GET or HEAD", {
