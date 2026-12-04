@@ -56,7 +56,12 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$PREVIEW_URL"
-          for route in "/" "/app" "/docs" "/api/health" "/api/sdk.js" "/api/tests/by-url-allocations?url=https://example.com"; do
+          for attempt in 1 2 3 4 5 6; do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' "${PREVIEW_URL}/api/health" || true)"
+            if [ "$CODE" = "200" ]; then break; fi
+            sleep 5
+          done
+          for route in "/" "/app" "/docs" "/api/health" "/api/sdk.js" "/sdk-headless.js" "/api/tests/by-url-allocations?url=https://example.com"; do
             CODE="$(curl -sS -o /tmp/resp.out -w '%{http_code}' "${PREVIEW_URL}${route}")"
             echo "GET ${route} -> HTTP ${CODE} ($(wc -c < /tmp/resp.out) bytes)"
             test "$CODE" = "200"
