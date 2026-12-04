@@ -19,7 +19,7 @@ import { defaultEdgeApiDeps } from "./edge-api.js";
 import type { EdgeApiDeps } from "./edge-api.js";
 
 export interface CloudflareD1Result {
-  readonly results?: readonly unknown[];
+  readonly results?: readonly object[];
 }
 
 export interface CloudflareD1RunResult {
@@ -31,7 +31,7 @@ export interface CloudflareD1PreparedStatement {
   readonly bind: (
     ...values: readonly unknown[]
   ) => CloudflareD1PreparedStatement;
-  readonly first: () => Promise<unknown>;
+  readonly first: () => Promise<object | null>;
   readonly run: () => Promise<CloudflareD1RunResult>;
 }
 
@@ -104,15 +104,15 @@ const CountRowSchema = Schema.Struct({
   cnt: Schema.NullOr(Schema.Finite),
 });
 
-type DomainRow = DomainRowSchema.Type;
+type DomainRow = typeof DomainRowSchema.Type;
 
-type TestRunRow = TestRunRowSchema.Type;
+type TestRunRow = typeof TestRunRowSchema.Type;
 
-type TestRow = TestRowSchema.Type;
+type TestRow = typeof TestRowSchema.Type;
 
-type VariantRow = VariantRowSchema.Type;
+type VariantRow = typeof VariantRowSchema.Type;
 
-type CountRow = CountRowSchema.Type;
+type CountRow = typeof CountRowSchema.Type;
 
 const VariantChangeStrictSchema = Schema.Struct({
   applyTiming: Schema.Literals([
@@ -183,6 +183,10 @@ const LegacyChangesJson = Schema.fromJsonString(
   Schema.Array(LegacyChangeSchema)
 );
 
+type LegacyChange = typeof LegacyChangeSchema.Type;
+
+type VariantChangeStrict = typeof VariantChangeStrictSchema.Type;
+
 const TestMetaJson = Schema.fromJsonString(
   Schema.Struct({
     targetSelector: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -232,7 +236,7 @@ const PREFERRED_SITE_HOST = "valentinyeo.com";
 const readAll = (
   statement: CloudflareD1PreparedStatement,
   operation: string
-): Effect.Effect<readonly unknown[], CloudflareBindingError> =>
+): Effect.Effect<readonly object[], CloudflareBindingError> =>
   Effect.tryPromise({
     catch: () => new CloudflareBindingError({ operation }),
     try: () => statement.all(),
@@ -241,7 +245,7 @@ const readAll = (
 const readFirst = (
   statement: CloudflareD1PreparedStatement,
   operation: string
-): Effect.Effect<unknown, CloudflareBindingError> =>
+): Effect.Effect<object | null, CloudflareBindingError> =>
   Effect.tryPromise({
     catch: () => new CloudflareBindingError({ operation }),
     try: () => statement.first(),
@@ -254,6 +258,7 @@ const queryDomains = (
   readAll(statement, operation).pipe(
     Effect.flatMap((rows) =>
       Schema.decodeUnknownEffect(Schema.Array(DomainRowSchema))(rows).pipe(
+        Effect.tapError(Effect.logError),
         Effect.mapError(() => new CloudflareBindingError({ operation }))
       )
     )
@@ -266,6 +271,7 @@ const queryRuns = (
   readAll(statement, operation).pipe(
     Effect.flatMap((rows) =>
       Schema.decodeUnknownEffect(Schema.Array(TestRunRowSchema))(rows).pipe(
+        Effect.tapError(Effect.logError),
         Effect.mapError(() => new CloudflareBindingError({ operation }))
       )
     )
@@ -278,6 +284,7 @@ const queryTests = (
   readAll(statement, operation).pipe(
     Effect.flatMap((rows) =>
       Schema.decodeUnknownEffect(Schema.Array(TestRowSchema))(rows).pipe(
+        Effect.tapError(Effect.logError),
         Effect.mapError(() => new CloudflareBindingError({ operation }))
       )
     )
@@ -290,6 +297,7 @@ const queryVariants = (
   readAll(statement, operation).pipe(
     Effect.flatMap((rows) =>
       Schema.decodeUnknownEffect(Schema.Array(VariantRowSchema))(rows).pipe(
+        Effect.tapError(Effect.logError),
         Effect.mapError(() => new CloudflareBindingError({ operation }))
       )
     )
@@ -301,11 +309,12 @@ const queryCount = (
 ): Effect.Effect<CountRow | null, CloudflareBindingError> =>
   readFirst(statement, operation).pipe(
     Effect.flatMap((raw) => {
-      if (raw === null || raw === undefined) {
+      if (raw === null) {
         return Effect.succeed(null);
       }
 
       return Schema.decodeUnknownEffect(CountRowSchema)(raw).pipe(
+        Effect.tapError(Effect.logError),
         Effect.mapError(() => new CloudflareBindingError({ operation }))
       );
     })
@@ -359,8 +368,8 @@ const firstDefined = <Value>(
 ): Value | undefined => values.find((value) => value !== undefined);
 
 const toStrictChangeType = (
-  changeType: LegacyChangeSchema.Type["changeType"]
-): VariantChangeStrictSchema.Type["changeType"] => {
+  changeType: LegacyChange["changeType"]
+): VariantChangeStrict["changeType"] => {
   if (changeType === "attribute") {
     return "attr";
   }
@@ -369,8 +378,8 @@ const toStrictChangeType = (
 };
 
 const toStrictSelectorType = (
-  selectorType: LegacyChangeSchema.Type["selectorType"]
-): VariantChangeStrictSchema.Type["selectorType"] => {
+  selectorType: LegacyChange["selectorType"]
+): VariantChangeStrict["selectorType"] => {
   if (selectorType === "text") {
     return "css";
   }
@@ -378,39 +387,54 @@ const toStrictSelectorType = (
   return selectorType ?? "css";
 };
 
-const toStrictChange = (
-  item: LegacyChangeSchema.Type
-): VariantChangeStrictSchema.Type => {
+const toStrictChange = (item: LegacyChange): VariantChangeStrict => {
   const cssText = firstDefined(item.cssText, item.css);
   const jsCode = firstDefined(item.jsCode, item.js);
   const insertWhere = firstDefined(item.insertWhere);
   const innerHtml = firstDefined(item.innerHtml);
   const insertHtml = firstDefined(item.insertHtml);
 
-  return {
+  let result: VariantChangeStrict = {
     applyTiming: item.applyTiming ?? "immediate",
     changeType: toStrictChangeType(item.changeType),
-    ...(cssText === undefined ? {} : { cssText }),
     enabled: item.enabled ?? true,
-    ...(innerHtml === undefined ? {} : { innerHtml }),
-    ...(insertHtml === undefined ? {} : { insertHtml }),
-    ...(insertWhere === undefined ? {} : { insertWhere }),
-    ...(jsCode === undefined ? {} : { jsCode }),
     once: item.once ?? true,
     selector: item.selector,
     selectorType: toStrictSelectorType(item.selectorType),
     sortOrder: item.sortOrder ?? 0,
   };
+
+  if (cssText !== undefined) {
+    result = { ...result, cssText };
+  }
+
+  if (innerHtml !== undefined) {
+    result = { ...result, innerHtml };
+  }
+
+  if (insertHtml !== undefined) {
+    result = { ...result, insertHtml };
+  }
+
+  if (insertWhere !== undefined) {
+    result = { ...result, insertWhere };
+  }
+
+  if (jsCode !== undefined) {
+    result = { ...result, jsCode };
+  }
+
+  return result;
 };
 
 const parseVariantChanges = (
   raw: string | null
-): readonly VariantChangeStrictSchema.Type[] => {
+): readonly VariantChangeStrict[] => {
   if (raw === null || raw.length === 0) {
     return [];
   }
 
-  const decoded = Schema.decodeUnknownOption(LegacyChangesJson)(raw);
+  const decoded = Schema.decodeOption(LegacyChangesJson)(raw);
 
   return Option.isSome(decoded) ? decoded.value.map(toStrictChange) : [];
 };
