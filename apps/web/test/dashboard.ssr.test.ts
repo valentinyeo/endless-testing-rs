@@ -31,7 +31,7 @@ it.effect(
 
       expect(home.html).toContain("endlesstesting.ai");
       expect(home.html).toContain("$249/mo");
-      expect(app.html).toContain("<svg");
+      expect(app.html).toContain("Overview");
       expect(docs.html).toContain("api.endlesstesting.ai/api/sdk.js");
       expect(docs.html).toContain("Thompson Sampling");
 

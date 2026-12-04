@@ -9,6 +9,11 @@ import { Effect } from "effect";
 import {
   createCloudflareEdgeApiDeps,
   loadLiveDashboardProps,
+  promoteExperimentWinner,
+  registerSiteDomain,
+  runScheduledEvaluation,
+  setDomainPaused,
+  stopExperiment,
 } from "../src/server/cloudflare-env.js";
 import type {
   CloudflareAnalyticsDataPoint,
@@ -67,6 +72,11 @@ interface MockEnvironment {
   readonly analytics: CloudflareAnalyticsDataPoint[];
   readonly env: CloudflareWorkerEnv;
   readonly statements: RecordedStatement[];
+}
+
+interface MockOverrides {
+  readonly kv?: CloudflareKvNamespace;
+  readonly rowsForQuery?: (query: string) => readonly StatementRow[];
 }
 
 type StatementRow = DomainRow | TestRunRow | TestRow | VariantRow | CountRow;
@@ -252,13 +262,19 @@ const statementOf = (
   };
 };
 
-const mockEnvironment = (killSwitchActive = false): MockEnvironment => {
+const mockEnvironment = (
+  killSwitchActive = false,
+  overrides: MockOverrides = {}
+): MockEnvironment => {
   const analytics: CloudflareAnalyticsDataPoint[] = [];
   const statements: RecordedStatement[] = [];
+  const resolveRows =
+    overrides.rowsForQuery ??
+    ((query: string) => rowsForQuery(query, killSwitchActive));
 
   const database: CloudflareD1Database = {
     prepare: (query) =>
-      statementOf(query, [], rowsForQuery(query, killSwitchActive), statements),
+      statementOf(query, [], resolveRows(query), statements),
   };
 
   const engine = {
@@ -267,9 +283,15 @@ const mockEnvironment = (killSwitchActive = false): MockEnvironment => {
     },
   };
 
+  const baseEnv: CloudflareWorkerEnv = { AB_EVENTS_WAE: engine, DB: database };
+  const env =
+    overrides.kv === undefined
+      ? baseEnv
+      : { ...baseEnv, ALLOCATION_CANDIDATES_KV: overrides.kv };
+
   return {
     analytics,
-    env: { AB_EVENTS_WAE: engine, DB: database },
+    env,
     statements,
   };
 };
@@ -411,5 +433,164 @@ it.effect("loads live dashboard props from d1 with a static fallback", () =>
     const fallback = yield* loadLiveDashboardProps(null, null);
 
     expect(fallback).toStrictEqual(dashboardProps);
+  })
+);
+
+interface KvRecorder {
+  readonly deleted: string[];
+  readonly kv: CloudflareKvNamespace;
+}
+
+const kvRecorder = (): KvRecorder => {
+  const deleted: string[] = [];
+
+  return {
+    deleted,
+    kv: {
+      delete: (key: string) => {
+        deleted.push(key);
+
+        return Promise.resolve();
+      },
+      get: () => Promise.resolve(null),
+    },
+  };
+};
+
+const scheduledRowsForQuery = (query: string): readonly StatementRow[] => {
+  if (query.includes("FROM tests")) {
+    return [experimentRow()];
+  }
+
+  if (query.includes("FROM variants")) {
+    return variantRows().map((row) =>
+      row.is_control === 1
+        ? { ...row, conversions: 5, impressions: 100 }
+        : { ...row, conversions: 50, impressions: 100 }
+    );
+  }
+
+  return [];
+};
+
+it.effect("pausing a domain writes the kill switch and purges kv", () =>
+  Effect.gen(function* pauseDomain() {
+    const recorder = kvRecorder();
+    const mocked = mockEnvironment(false, { kv: recorder.kv });
+    const paused = yield* setDomainPaused(mocked.env, SITE_HOST, true);
+    const update = mocked.statements.find((statement) =>
+      statement.query.includes("UPDATE domains SET kill_switch_active")
+    );
+
+    expect(paused).toBe(true);
+    expect(update?.values).toStrictEqual([
+      1,
+      expect.any(Number),
+      expect.any(Number),
+      DOMAIN_ID,
+    ]);
+    expect(recorder.deleted).toStrictEqual([
+      CACHED_SNAPSHOT_KEY,
+      `alloc_candidates:v3:https://${SITE_HOST}`,
+    ]);
+  })
+);
+
+it.effect("stopping a test writes the stopped status", () =>
+  Effect.gen(function* stopTest() {
+    const mocked = mockEnvironment();
+    const stopped = yield* stopExperiment(mocked.env, TEST_ID, SITE_HOST);
+    const update = mocked.statements.find((statement) =>
+      statement.query.includes("UPDATE tests SET status = 'stopped'")
+    );
+
+    expect(stopped).toBe(true);
+    expect(update?.values).toStrictEqual([
+      expect.any(Number),
+      expect.any(Number),
+      TEST_ID,
+    ]);
+  })
+);
+
+it.effect("promoting a test keeps the best treatment", () =>
+  Effect.gen(function* promoteWinner() {
+    const recorder = kvRecorder();
+    const mocked = mockEnvironment(false, { kv: recorder.kv });
+    const promoted = yield* promoteExperimentWinner(
+      mocked.env,
+      TEST_ID,
+      SITE_HOST
+    );
+    const variantUpdate = mocked.statements.find((statement) =>
+      statement.query.includes("UPDATE variants SET status = 'winner'")
+    );
+
+    expect(promoted).toBe(true);
+    expect(variantUpdate?.values).toStrictEqual([
+      expect.any(Number),
+      "variant-v1",
+    ]);
+    expect(recorder.deleted).toHaveLength(2);
+  })
+);
+
+it.effect("registering a new site inserts a domain and returns the host", () =>
+  Effect.gen(function* registerSite() {
+    const mocked = mockEnvironment();
+    const hostname = yield* registerSiteDomain(
+      mocked.env,
+      "https://new.example/"
+    );
+    const insert = mocked.statements.find((statement) =>
+      statement.query.includes("INSERT INTO domains")
+    );
+
+    expect(hostname).toBe("new.example");
+    expect(insert?.values).toStrictEqual([
+      expect.any(String),
+      "https://new.example/",
+      "new.example",
+      expect.any(Number),
+      expect.any(Number),
+    ]);
+  })
+);
+
+it.effect("registering a known site does not insert a duplicate", () =>
+  Effect.gen(function* registerKnownSite() {
+    const mocked = mockEnvironment();
+    const hostname = yield* registerSiteDomain(mocked.env, SITE_HOST);
+
+    expect(hostname).toBe(SITE_HOST);
+    expect(countOf(mocked.statements, "INSERT INTO domains")).toBe(0);
+  })
+);
+
+it.effect("the scheduled evaluator promotes running tests", () =>
+  Effect.gen(function* scheduledEvaluator() {
+    const recorder = kvRecorder();
+    const mocked = mockEnvironment(false, {
+      kv: recorder.kv,
+      rowsForQuery: scheduledRowsForQuery,
+    });
+    const checked = yield* runScheduledEvaluation(mocked.env);
+    const variantUpdate = mocked.statements.find((statement) =>
+      statement.query.includes("UPDATE variants SET status = 'winner'")
+    );
+    const testUpdate = mocked.statements.find((statement) =>
+      statement.query.includes("UPDATE tests SET status = 'winner'")
+    );
+
+    expect(checked).toBe(1);
+    expect(variantUpdate?.values).toStrictEqual([
+      expect.any(Number),
+      "variant-v1",
+    ]);
+    expect(testUpdate?.values).toStrictEqual([
+      expect.any(Number),
+      TEST_ID,
+    ]);
+    expect(recorder.deleted).toHaveLength(2);
   })
 );

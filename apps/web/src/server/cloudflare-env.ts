@@ -40,6 +40,7 @@ export interface CloudflareD1Database {
 }
 
 export interface CloudflareKvNamespace {
+  readonly delete?: (key: string) => Promise<void>;
   readonly get: (key: string) => Promise<string | null>;
 }
 
@@ -1026,14 +1027,365 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
   }
 );
 
+const purgeSiteCache = (
+  env: CloudflareWorkerEnv,
+  siteHost: string
+): Effect.Effect<void> => {
+  const kv = env.ALLOCATION_CANDIDATES_KV;
+
+  if (kv === undefined) {
+    return Effect.void;
+  }
+
+  const remove = kv.delete;
+
+  if (remove === undefined) {
+    return Effect.void;
+  }
+
+  const keys = [
+    `alloc_candidates:v3:https://${siteHost}/`,
+    `alloc_candidates:v3:https://${siteHost}`,
+  ];
+
+  return Effect.all(
+    keys.map((key) =>
+      Effect.tryPromise({
+        catch: () => new CloudflareBindingError({ operation: "kv.delete" }),
+        try: () => remove(key),
+      }).pipe(Effect.ignore)
+    )
+  ).pipe(Effect.asVoid);
+};
+
+export const setDomainPaused = (
+  env: CloudflareWorkerEnv | null,
+  siteHost: string,
+  paused: boolean
+): Effect.Effect<boolean> =>
+  Effect.gen(function* setDomainPausedEffect() {
+    const db = env?.DB;
+
+    if (env === null || db === undefined) {
+      return false;
+    }
+
+    const targetHost = extractHostname(siteHost);
+
+    const domains = yield* queryDomains(
+      db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
+      "d1.pauseDomains"
+    );
+
+    const domain = domains.find(
+      (candidate) => extractHostname(candidate.host) === targetHost
+    );
+
+    if (domain === undefined) {
+      return false;
+    }
+
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+
+    yield* executeRun(
+      db
+        .prepare(
+          "UPDATE domains SET kill_switch_active = ?, kill_switch_activated_at = ?, updated_at = ? WHERE id = ?"
+        )
+        .bind(
+          paused ? 1 : 0,
+          paused ? nowMs : null,
+          nowMs,
+          domain.id
+        ),
+      "d1.pauseDomain"
+    );
+
+    yield* purgeSiteCache(env, extractHostname(domain.host));
+
+    return true;
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare pause write failed (${failure.operation})`
+      ).pipe(Effect.as(false))
+    )
+  );
+
+export const stopExperiment = (
+  env: CloudflareWorkerEnv | null,
+  testId: string,
+  siteHost: string
+): Effect.Effect<boolean> =>
+  Effect.gen(function* stopExperimentEffect() {
+    const db = env?.DB;
+
+    if (env === null || db === undefined || testId.trim().length === 0) {
+      return false;
+    }
+
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+
+    yield* executeRun(
+      db
+        .prepare(
+          "UPDATE tests SET status = 'stopped', stopped_reason = 'manual_stop', ended_at = ?, updated_at = ? WHERE id = ?"
+        )
+        .bind(nowMs, nowMs, testId),
+      "d1.stopExperiment"
+    );
+
+    yield* purgeSiteCache(env, extractHostname(siteHost));
+
+    return true;
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare stop write failed (${failure.operation})`
+      ).pipe(Effect.as(false))
+    )
+  );
+
+export const promoteExperimentWinner = (
+  env: CloudflareWorkerEnv | null,
+  testId: string,
+  siteHost: string
+): Effect.Effect<boolean> =>
+  Effect.gen(function* promoteExperimentWinnerEffect() {
+    const db = env?.DB;
+
+    if (env === null || db === undefined || testId.trim().length === 0) {
+      return false;
+    }
+
+    const variants = yield* queryVariants(
+      db
+        .prepare(
+          "SELECT id, name, key, is_control, css, js, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
+        )
+        .bind(testId),
+      "d1.promoteVariants"
+    );
+
+    const [first] = variants;
+
+    if (first === undefined) {
+      return false;
+    }
+
+    const control =
+      variants.find((variant) => isTruthyFlag(variant.is_control)) ?? first;
+    const winner = pickBestTreatment(variants, control);
+
+    if (winner.id === control.id) {
+      return false;
+    }
+
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+
+    yield* executeRun(
+      db
+        .prepare(
+          "UPDATE variants SET status = 'winner', updated_at = ? WHERE id = ?"
+        )
+        .bind(nowMs, winner.id),
+      "d1.promoteVariant"
+    );
+
+    yield* executeRun(
+      db
+        .prepare(
+          "UPDATE tests SET status = 'winner', updated_at = ? WHERE id = ?"
+        )
+        .bind(nowMs, testId),
+      "d1.promoteTest"
+    );
+
+    yield* purgeSiteCache(env, extractHostname(siteHost));
+
+    return true;
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare promote write failed (${failure.operation})`
+      ).pipe(Effect.as(false))
+    )
+  );
+
+export const registerSiteDomain = (
+  env: CloudflareWorkerEnv | null,
+  rawUrl: string
+): Effect.Effect<string | null> =>
+  Effect.gen(function* registerSiteDomainEffect() {
+    const hostname = extractHostname(rawUrl);
+
+    if (hostname.length === 0 || !hostname.includes(".")) {
+      return null;
+    }
+
+    const db = env?.DB;
+
+    if (env === null || db === undefined) {
+      return hostname;
+    }
+
+    const domains = yield* queryDomains(
+      db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
+      "d1.registerDomains"
+    );
+
+    const existing = domains.find(
+      (domain) => extractHostname(domain.host) === hostname
+    );
+
+    if (existing !== undefined) {
+      return hostname;
+    }
+
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const nonce = yield* Random.nextIntBetween(100_000, 999_999);
+    const id = `dom-${nowMs}-${nonce}`;
+
+    yield* executeRun(
+      db
+        .prepare(
+          "INSERT INTO domains (id, host, name, kill_switch_active, next_run_seq, created_at, updated_at) VALUES (?, ?, ?, 0, 1, ?, ?)"
+        )
+        .bind(id, `https://${hostname}/`, hostname, nowMs, nowMs),
+      "d1.registerDomain"
+    );
+
+    return hostname;
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare register write failed (${failure.operation})`
+      ).pipe(Effect.as(null))
+    )
+  );
+
+export const runScheduledEvaluation = (
+  env: CloudflareWorkerEnv | null
+): Effect.Effect<number> =>
+  Effect.gen(function* runScheduledEvaluationEffect() {
+    const db = env?.DB;
+
+    if (env === null || db === undefined) {
+      return 0;
+    }
+
+    const testRows = yield* queryTests(
+      db.prepare(
+        "SELECT t.id, t.name, t.status, t.meta, r.url FROM tests t JOIN test_runs r ON t.run_id = r.id WHERE t.status = 'running' AND t.emergency_stop = 0 ORDER BY t.updated_at ASC LIMIT 25"
+      ),
+      "d1.scheduledTests"
+    );
+
+    for (const testRow of testRows) {
+      const variants = yield* queryVariants(
+        db
+          .prepare(
+            "SELECT id, name, key, is_control, css, js, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
+          )
+          .bind(testRow.id),
+        "d1.scheduledVariants"
+      );
+
+      const decision = decideBayesianTest(
+        variants.map((variant) => ({
+          conversions: toSafeCount(variant.conversions),
+          impressions: toSafeCount(variant.impressions),
+          isControl: isTruthyFlag(variant.is_control),
+          requiresReview: isTruthyFlag(variant.requires_review),
+          variantId: variant.id,
+        })),
+        0
+      );
+
+      if (decision.kind === "winner") {
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+
+        yield* executeRun(
+          db
+            .prepare(
+              "UPDATE variants SET status = 'winner', updated_at = ? WHERE id = ?"
+            )
+            .bind(nowMs, decision.variantId),
+          "d1.scheduledWinnerVariant"
+        );
+
+        yield* executeRun(
+          db
+            .prepare(
+              "UPDATE tests SET status = 'winner', updated_at = ? WHERE id = ?"
+            )
+            .bind(nowMs, testRow.id),
+          "d1.scheduledWinnerTest"
+        );
+
+        yield* purgeSiteCache(env, extractHostname(testRow.url ?? ""));
+      }
+    }
+
+    yield* Effect.logInfo(
+      `Scheduled evaluator checked ${testRows.length} running tests`
+    );
+
+    return testRows.length;
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare scheduled evaluation failed (${failure.operation})`
+      ).pipe(Effect.as(0))
+    )
+  );
+
+const noticeCopy = (notice: string | null): string =>
+  Match.value(notice).pipe(
+    Match.when(
+      "paused",
+      () => "Testing paused. Every visitor sees your original copy."
+    ),
+    Match.when(
+      "resumed",
+      () => "Testing resumed. Live allocations are active again."
+    ),
+    Match.when(
+      "stopped",
+      () => "Test stopped. Every visitor sees your original copy."
+    ),
+    Match.when(
+      "promoted",
+      () => "Winner kept permanently. Every visitor now sees the winning variant."
+    ),
+    Match.when(
+      "added",
+      () => "Site registered. Install the script below to start collecting live traffic."
+    ),
+    Match.orElse(() => "")
+  );
+
+const attachNotice = (
+  props: DashboardPropsValue,
+  noticeText: string
+): DashboardPropsValue => {
+  if (noticeText.length === 0) {
+    return props;
+  }
+
+  return { ...props, initialNotice: noticeText };
+};
+
 export const loadLiveDashboardProps = (
   env: CloudflareWorkerEnv | null,
-  requestedSite: string | null
+  requestedSite: string | null,
+  notice: string | null = null
 ): Effect.Effect<DashboardPropsValue> => {
   const db = env?.DB;
+  const noticeText = noticeCopy(notice);
 
   if (env === null || db === undefined) {
-    return Effect.succeed(dashboardProps);
+    return Effect.succeed(attachNotice(dashboardProps, noticeText));
   }
 
   return loadDashboardFromD1(db, requestedSite).pipe(
@@ -1041,6 +1393,7 @@ export const loadLiveDashboardProps = (
       Effect.logWarning(
         `Cloudflare dashboard read failed (${failure.operation})`
       ).pipe(Effect.as(dashboardProps))
-    )
+    ),
+    Effect.map((props) => attachNotice(props, noticeText))
   );
 };

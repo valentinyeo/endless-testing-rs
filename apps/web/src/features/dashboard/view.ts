@@ -58,23 +58,31 @@ const experimentBadges: Record<ExperimentStatusValue, string> = {
 
 const countLabel = (value: number) => value.toLocaleString("en-US");
 
-const clamp = (value: number, low: number, high: number) =>
-  Math.min(high, Math.max(low, value));
+const normalizeSetupHost = (value: string): string => {
+  const trimmed = value.trim();
 
-const curvePoints = (start: number, end: number) =>
-  [0, 1, 2, 3, 4, 5]
-    .map((step) => {
-      const fraction = step / 5;
-      const rate = start + (end - start) * fraction;
-      const x = 12 + step * 58;
-      const y = clamp(104 - rate * 4, 12, 104);
+  if (trimmed.length === 0) {
+    return "";
+  }
 
-      return `${x},${y}`;
-    })
-    .join(" ");
+  const candidate = trimmed.includes("://") ? trimmed : `https://${trimmed}`;
 
-const snippetFor = (props: DashboardPropsValue) =>
-  `<script async src="https://${props.snippetHost}/api/sdk.js" data-site="${props.siteHost}"></script>`;
+  if (!URL.canParse(candidate)) {
+    return trimmed.replaceAll("/", "");
+  }
+
+  return new URL(candidate).hostname.toLowerCase();
+};
+
+const snippetFor = (props: DashboardPropsValue, model: DashboardModelValue) => {
+  const normalized = normalizeSetupHost(model.setupUrl);
+  const siteHost = normalized.length > 0 ? normalized : props.siteHost;
+
+  return `<script async src="https://${props.snippetHost}/api/sdk.js" data-site="${siteHost}"></script>`;
+};
+
+const hiddenField = (h: DashboardHtml, name: string, value: string) =>
+  h.input.attrs({ name, type: "hidden" }).value(value);
 
 const navButton = (
   h: DashboardHtml,
@@ -134,11 +142,37 @@ const rail = (
       )
   );
 
-const pauseButton = (h: DashboardHtml, model: DashboardModelValue) =>
-  h.button
-    .attrs({ class: dashboardStyles.secondary, type: "button" })
-    .on("click", Message.ToggledPause())
-    .children(model.status === "paused" ? "Resume testing" : "Pause testing");
+const pauseButton = (
+  h: DashboardHtml,
+  props: DashboardPropsValue,
+  model: DashboardModelValue
+) => {
+  const paused =
+    model.status === "paused" || model.status === "kill_switched";
+
+  return h.form
+    .attrs({ action: "/app/actions/pause", method: "post" })
+    .children(
+      hiddenField(h, "site", props.siteHost),
+      hiddenField(h, "paused", paused ? "false" : "true"),
+      h.button
+        .attrs({ class: dashboardStyles.secondary, type: "submit" })
+        .on("click", Message.ToggledPause())
+        .children(paused ? "Resume testing" : "Pause testing")
+    );
+};
+
+const actionNotice = (h: DashboardHtml, model: DashboardModelValue) => {
+  if (model.actionNotice === "") {
+    return [];
+  }
+
+  return [
+    h.p
+      .attrs({ class: dashboardStyles.actionNotice, role: "status" })
+      .children(model.actionNotice),
+  ];
+};
 
 const statusBanner = (h: DashboardHtml, status: DashboardStatusValue) => {
   const copy = statusBanners[status];
@@ -181,23 +215,6 @@ const experimentRow = (h: DashboardHtml, experiment: ExperimentSummaryValue) =>
       )
   );
 
-const trend = (h: DashboardHtml) =>
-  h.svg
-    .attrs({
-      "aria-hidden": "true",
-      class: dashboardStyles.trend,
-      viewBox: "0 0 120 32",
-    })
-    .children(
-      h.polyline.attrs({
-        class: dashboardStyles.trendLine,
-        fill: "none",
-        points: "2,26 26,22 50,18 74,14 98,7 118,4",
-        "stroke-linecap": "round",
-        "stroke-width": "2",
-      })
-    );
-
 const overview = (
   h: DashboardHtml,
   props: DashboardPropsValue,
@@ -217,9 +234,10 @@ const overview = (
                 .class(dashboardStyles.eyebrow)
                 .children("One job per screen. Quiet by default.")
             ),
-          pauseButton(h, model)
+          pauseButton(h, props, model)
         ),
       ...statusBanner(h, model.status),
+      ...actionNotice(h, model),
       h.section
         .class(dashboardStyles.hero)
         .children(
@@ -239,7 +257,11 @@ const overview = (
                       `${countLabel(props.weeklyVisitors)} weekly visitors on ${props.siteHost}`
                     )
                 ),
-              trend(h)
+              h.p.class(dashboardStyles.visitor).children(
+                props.weeklyVisitors === 0
+                  ? "Waiting for first visitors"
+                  : "Live database telemetry"
+              )
             )
         ),
       h.section
@@ -280,37 +302,6 @@ const comparison = (h: DashboardHtml, experiment: ExperimentSummaryValue) =>
         )
     );
 
-const chart = (h: DashboardHtml, experiment: ExperimentSummaryValue) =>
-  h.svg
-    .attrs({
-      "aria-hidden": "true",
-      class: dashboardStyles.chart,
-      viewBox: "0 0 310 120",
-    })
-    .children(
-      h.line.attrs({
-        class: dashboardStyles.chartAxis,
-        x1: "12",
-        x2: "302",
-        y1: "104",
-        y2: "104",
-      }),
-      h.polyline.attrs({
-        class: dashboardStyles.chartOriginal,
-        fill: "none",
-        points: curvePoints(experiment.originalRate, experiment.originalRate),
-        "stroke-linecap": "round",
-        "stroke-width": "2",
-      }),
-      h.polyline.attrs({
-        class: dashboardStyles.chartVariant,
-        fill: "none",
-        points: curvePoints(experiment.originalRate, experiment.variantRate),
-        "stroke-linecap": "round",
-        "stroke-width": "2",
-      })
-    );
-
 const detail = (
   h: DashboardHtml,
   props: DashboardPropsValue,
@@ -348,7 +339,11 @@ const detail = (
       .class(dashboardStyles.section)
       .children(
         h.h2.class(dashboardStyles.eyebrow).children("Conversion rate"),
-        chart(h, selected),
+        h.p
+          .class(dashboardStyles.rowMeta)
+          .children(
+            `${countLabel(selected.visitors)} observed visitors · ${selected.confidencePct}% Bayesian confidence`
+          ),
         h.p
           .class(dashboardStyles.rowMeta)
           .children(
@@ -357,24 +352,30 @@ const detail = (
       ),
     h.p
       .class(dashboardStyles.trust)
-      .children("Verified claims · 0 layout shift · 0 errors"),
+      .children("Safety constitution active · Kill switch live"),
     h.div.class("flex flex-wrap gap-2").children(
-      h.button
-        .attrs({ class: dashboardStyles.primary, type: "button" })
-        .on("click", Message.PromotedWinner({ testId: selected.id }))
-        .children("Keep winner permanently"),
-      h.button
-        .attrs({ class: dashboardStyles.secondary, type: "button" })
-        .on("click", Message.StoppedTest({ testId: selected.id }))
-        .children("Stop test")
+      h.form
+        .attrs({ action: "/app/actions/promote", method: "post" })
+        .children(
+          hiddenField(h, "site", props.siteHost),
+          hiddenField(h, "testId", selected.id),
+          h.button
+            .attrs({ class: dashboardStyles.primary, type: "submit" })
+            .on("click", Message.PromotedWinner({ testId: selected.id }))
+            .children("Keep winner permanently")
+        ),
+      h.form
+        .attrs({ action: "/app/actions/stop", method: "post" })
+        .children(
+          hiddenField(h, "site", props.siteHost),
+          hiddenField(h, "testId", selected.id),
+          h.button
+            .attrs({ class: dashboardStyles.secondary, type: "submit" })
+            .on("click", Message.StoppedTest({ testId: selected.id }))
+            .children("Stop test")
+        )
     ),
-    ...(model.actionNotice === ""
-      ? []
-      : [
-          h.p
-            .attrs({ class: dashboardStyles.actionNotice, role: "status" })
-            .children(model.actionNotice),
-        ]),
+    ...actionNotice(h, model),
     h.details
       .class(dashboardStyles.details)
       .children(
@@ -409,36 +410,39 @@ const setup = (
           .class(dashboardStyles.eyebrow)
           .children("One script. Sticky allocations at the edge.")
       ),
-    h.div.class("grid gap-1").children(
-      h.label
-        .attrs({ class: "text-sm font-medium", for: "setup-url" })
-        .children("Site URL"),
-      h.input
-        .attrs({
-          class: dashboardStyles.input,
-          id: "setup-url",
-          name: "site-url",
-          type: "url",
-        })
-        .value(model.setupUrl)
-        .on("input", ({ value }) => Message.ChangedSetupUrl({ url: value }))
-    ),
-    h.section
-      .class(dashboardStyles.comparisonCard)
+    ...actionNotice(h, model),
+    h.form
+      .attrs({
+        action: "/app/actions/site",
+        class: "grid gap-small",
+        method: "post",
+      })
       .children(
-        h.p.class(dashboardStyles.comparisonLabel).children("First test"),
-        h.p
-          .class(dashboardStyles.quote)
-          .children("Pricing headline on /pricing."),
-        h.p
-          .class(dashboardStyles.visitor)
-          .children("Original copy stays live until 97% confidence.")
+        h.div.class("grid gap-1").children(
+          h.label
+            .attrs({ class: "text-sm font-medium", for: "setup-url" })
+            .children("Site URL"),
+          h.input
+            .attrs({
+              class: dashboardStyles.input,
+              id: "setup-url",
+              name: "site-url",
+              type: "url",
+            })
+            .value(model.setupUrl)
+            .on("input", ({ value }) => Message.ChangedSetupUrl({ url: value }))
+        ),
+        h.button
+          .attrs({ class: dashboardStyles.primary, type: "submit" })
+          .children("Register site")
       ),
     h.section
       .class(dashboardStyles.section)
       .children(
         h.h2.class(dashboardStyles.eyebrow).children("Install"),
-        h.pre.class(dashboardStyles.snippet).children(snippetFor(props))
+        h.pre
+          .class(dashboardStyles.snippet)
+          .children(snippetFor(props, model))
       )
   );
 

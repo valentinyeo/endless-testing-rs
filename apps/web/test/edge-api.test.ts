@@ -160,6 +160,29 @@ it.effect("the default sdk body is a non-empty loader", () =>
   })
 );
 
+it.effect("head requests answer health and sdk with empty bodies", () =>
+  Effect.gen(function* headRequests() {
+    const health = yield* call(
+      "/api/health",
+      { method: "HEAD" },
+      depsWith(null)
+    );
+
+    const sdk = yield* call("/api/sdk.js", { method: "HEAD" }, depsWith(null));
+
+    expect(health.status).toBe(200);
+    expect(health.headers.get("content-type")).toBe(
+      "application/json; charset=utf-8"
+    );
+    expect(yield* Effect.promise(() => health.text())).toBe("");
+    expect(sdk.status).toBe(200);
+    expect(sdk.headers.get("content-type")).toBe(
+      "application/javascript; charset=utf-8"
+    );
+    expect(yield* Effect.promise(() => sdk.text())).toBe("");
+  })
+);
+
 it.effect("preflight answers every api path with CORS headers", () =>
   Effect.gen(function* preflight() {
     const response = yield* call(
@@ -171,7 +194,7 @@ it.effect("preflight answers every api path with CORS headers", () =>
     expect(response.status).toBe(204);
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
     expect(response.headers.get("access-control-allow-methods")).toBe(
-      "GET, POST, OPTIONS"
+      "GET, HEAD, POST, OPTIONS"
     );
     expect(response.headers.get("access-control-allow-headers")).toBe(
       "Content-Type, Authorization"

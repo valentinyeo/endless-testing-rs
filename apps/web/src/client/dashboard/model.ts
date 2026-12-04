@@ -46,6 +46,7 @@ export type ExperimentSummaryValue = typeof ExperimentSummary.Type;
 export const DashboardProps = Schema.Struct({
   experiments: Schema.Array(ExperimentSummary),
   headlineLift: Schema.String,
+  initialNotice: Schema.optionalKey(Schema.String),
   initialStatus: DashboardStatus,
   siteHost: Schema.String,
   snippetHost: Schema.String,
@@ -67,7 +68,7 @@ export type DashboardModelValue = typeof DashboardModel.Type;
 export const initialDashboardModel = (
   props: DashboardPropsValue
 ): DashboardModelValue => ({
-  actionNotice: "",
+  actionNotice: props.initialNotice ?? "",
   activeView: "overview",
   selectedTestId: props.experiments.at(0)?.id ?? "",
   setupUrl: `https://${props.siteHost}`,

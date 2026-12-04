@@ -44,7 +44,7 @@ const corsOrigin = { "Access-Control-Allow-Origin": "*" };
 const preflightHeaders = {
   ...corsOrigin,
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
 };
 
 const jsonText = (body: string, status: number) =>
@@ -61,13 +61,24 @@ const jsonText = (body: string, status: number) =>
 const errorResponse = (message: string, status: number) =>
   jsonText(JSON.stringify({ error: message }), status);
 
-const sdkResponse = (body: string) =>
+const sdkResponse = (body: string | null) =>
   new Response(body, {
     headers: {
       ...securityHeaders,
       ...corsOrigin,
       "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
       "Content-Type": "application/javascript; charset=utf-8",
+    },
+    status: 200,
+  });
+
+const healthHeadResponse = () =>
+  new Response(null, {
+    headers: {
+      ...securityHeaders,
+      ...corsOrigin,
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json; charset=utf-8",
     },
     status: 200,
   });
@@ -146,7 +157,14 @@ export const handleEdgeApiRequest = Effect.fn("edgeApi.handle")(
       return new Response(null, { headers: preflightHeaders, status: 204 });
     }
 
-    if (request.method === "GET" && pathname === "/api/health") {
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      pathname === "/api/health"
+    ) {
+      if (request.method === "HEAD") {
+        return healthHeadResponse();
+      }
+
       const timestamp = yield* deps.nowIso();
 
       return jsonText(
@@ -160,8 +178,11 @@ export const handleEdgeApiRequest = Effect.fn("edgeApi.handle")(
       );
     }
 
-    if (request.method === "GET" && pathname === "/api/sdk.js") {
-      return sdkResponse(deps.sdkBody);
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      pathname === "/api/sdk.js"
+    ) {
+      return sdkResponse(request.method === "HEAD" ? null : deps.sdkBody);
     }
 
     if (

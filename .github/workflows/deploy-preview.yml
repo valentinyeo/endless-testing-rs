@@ -70,4 +70,5 @@ jobs:
             test "$CODE" = "200"
           done
           curl -sS "${PREVIEW_URL}/app?site=valentinyeo.com" | grep -q "valentinyeo.com"
+          curl -fsSI "${PREVIEW_URL}/api/sdk.js" | head -n 1 | grep -q "200"
           echo "LIVE_PREVIEW_URL=${PREVIEW_URL}"

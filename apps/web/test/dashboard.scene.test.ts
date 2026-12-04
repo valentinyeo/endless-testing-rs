@@ -27,9 +27,10 @@ it.effect(
       scene
         .expect(HtmlLocator.role("heading", { name: "Active Test" }))
         .toExist();
-      scene.expect(Locator.tag("svg")).toExist();
       scene
-        .expect(Locator.text("Verified claims · 0 layout shift · 0 errors"))
+        .expect(
+          Locator.text("Safety constitution active · Kill switch live")
+        )
         .toExist();
       scene.expect(Locator.text("Code diff and Bayesian proof")).toExist();
 
@@ -54,6 +55,9 @@ it.effect(
 
       scene.click(HtmlLocator.role("button", { name: "Add Site" }));
       scene.expect(HtmlLocator.role("heading", { name: "Add Site" })).toExist();
+      scene
+        .expect(HtmlLocator.role("button", { name: "Register site" }))
+        .toExist();
       scene.expect(Locator.text("api.endlesstesting.ai/api/sdk.js")).toExist();
 
       scene.type(HtmlLocator.label("Site URL"), "https://shop.example.com");
