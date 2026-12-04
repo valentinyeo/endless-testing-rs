@@ -59,7 +59,9 @@ export interface CloudflareWorkerEnv {
   readonly DB?: CloudflareD1Database;
 }
 
-class CloudflareBindingError extends Data.TaggedError("CloudflareBindingError")<{
+class CloudflareBindingError extends Data.TaggedError(
+  "CloudflareBindingError"
+)<{
   readonly operation: string;
 }> {}
 
@@ -654,11 +656,7 @@ const persistEventToD1 = Effect.fn("cloudflareEnv.persistEventToD1")(
 
     const variantId = event.variant_id;
 
-    if (
-      variantId !== undefined &&
-      variantId !== null &&
-      variantId.length > 0
-    ) {
+    if (variantId !== undefined && variantId !== null && variantId.length > 0) {
       if (event.event_type === "impression") {
         yield* executeRun(
           db

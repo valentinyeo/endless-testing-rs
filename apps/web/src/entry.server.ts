@@ -104,10 +104,7 @@ const respond = Effect.fn("website.respond")(function* respond(
 
 const failed = () => textResponse("Website unavailable", 500);
 
-export const handleRequest = (
-  request: Request,
-  env?: CloudflareWorkerEnv
-) =>
+export const handleRequest = (request: Request, env?: CloudflareWorkerEnv) =>
   Effect.runPromise(
     respond(request, env ?? null).pipe(
       Effect.catchCause((cause) =>

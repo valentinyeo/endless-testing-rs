@@ -258,12 +258,7 @@ const mockEnvironment = (killSwitchActive = false): MockEnvironment => {
 
   const database: CloudflareD1Database = {
     prepare: (query) =>
-      statementOf(
-        query,
-        [],
-        rowsForQuery(query, killSwitchActive),
-        statements
-      ),
+      statementOf(query, [], rowsForQuery(query, killSwitchActive), statements),
   };
 
   const engine = {
@@ -408,9 +403,9 @@ it.effect("loads live dashboard props from d1 with a static fallback", () =>
 
     expect(props.siteHost).toBe(SITE_HOST);
     expect(props.initialStatus).toBe("healthy");
-    expect(props.experiments.map((experiment) => experiment.id)).toStrictEqual(
-      [TEST_ID]
-    );
+    expect(props.experiments.map((experiment) => experiment.id)).toStrictEqual([
+      TEST_ID,
+    ]);
     expect(props.weeklyVisitors).toBe(220);
 
     const fallback = yield* loadLiveDashboardProps(null, null);

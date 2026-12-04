@@ -47,13 +47,13 @@ description: "Verify high-consequence state-machine, kill-switch, entitlement, a
 
 Do **not** run `pnpm test` on any VPS. Verify via GitHub Actions:
 
-1. Push changes to `main` (or a PR branch) and wait for the `CI` workflow:
-   `gh run list --repo valentinyeo/endless-testing-rs --workflow CI --limit 3`
+1. Push changes to `main` (or a PR branch) and wait for the `CI` workflow: `gh run list --repo valentinyeo/endless-testing-rs --workflow CI --limit 3`
 2. Inspect the `checks` job output and confirm all four test packages pass (`@endless-testing/core:test`, `@endless-testing/auth:test`, `@endless-testing/web:test`, `@endless-testing/infra:test`) with zero skipped tests.
 
 ## Proving a Check Can Fail
 
 Before trusting a new or edited invariant, verify it catches a real break:
+
 1. Introduce a scratch regression in a branch (for example, remove the `killSwitchActive` guard in `allocateFromSnapshot` or flip `adoptExisting` for non-prod in `stageResourcePolicy`).
 2. Confirm the corresponding `it.prop` / test fails in GitHub CI with a concrete counterexample.
 3. Revert the scratch regression and confirm CI returns green.
