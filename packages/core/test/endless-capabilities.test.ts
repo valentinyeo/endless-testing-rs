@@ -78,10 +78,8 @@ describe("endless capability projections", () => {
       expect(document.paths[path]?.[method]).toBeDefined();
     }
 
-    expect(document.paths["/sites"]).toMatchObject({
-      get: expect.anything(),
-      post: expect.anything(),
-    });
+    expect(document.paths["/sites"]?.get).toBeDefined();
+    expect(document.paths["/sites"]?.post).toBeDefined();
 
     const rpc = toRpcGroup(endlessContracts);
 
@@ -408,6 +406,7 @@ describe("toggleKillSwitch", () => {
         ]);
 
         const sites = yield* listSites.handler({ ownerId: "owner-a" });
+
         const firstSite = sites.sites.find(
           (site) => site.domainId === first.domainId
         );

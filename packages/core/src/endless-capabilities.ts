@@ -1,5 +1,5 @@
 import { implement } from "@endless-testing/capability/implement";
-import { Effect } from "effect";
+import type { Effect } from "effect";
 
 import {
   diagnoseSnippetContract,
@@ -18,7 +18,7 @@ import type { EndlessWorkspaceService } from "./endless-workspace.js";
 const withWorkspace = <Output, Failure>(
   run: (workspace: EndlessWorkspaceService) => Effect.Effect<Output, Failure>
 ): Effect.Effect<Output, Failure, EndlessWorkspace> =>
-  Effect.flatMap(EndlessWorkspace, run);
+  EndlessWorkspace.use(run);
 
 export const diagnoseSnippet = implement(diagnoseSnippetContract, (input) =>
   withWorkspace((workspace) => workspace.diagnoseSnippet(input))
