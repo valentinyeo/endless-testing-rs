@@ -268,13 +268,13 @@ const mockEnvironment = (
 ): MockEnvironment => {
   const analytics: CloudflareAnalyticsDataPoint[] = [];
   const statements: RecordedStatement[] = [];
+
   const resolveRows =
     overrides.rowsForQuery ??
     ((query: string) => rowsForQuery(query, killSwitchActive));
 
   const database: CloudflareD1Database = {
-    prepare: (query) =>
-      statementOf(query, [], resolveRows(query), statements),
+    prepare: (query) => statementOf(query, [], resolveRows(query), statements),
   };
 
   const engine = {
@@ -284,6 +284,7 @@ const mockEnvironment = (
   };
 
   const baseEnv: CloudflareWorkerEnv = { AB_EVENTS_WAE: engine, DB: database };
+
   const env =
     overrides.kv === undefined
       ? baseEnv
@@ -478,6 +479,7 @@ it.effect("pausing a domain writes the kill switch and purges kv", () =>
     const recorder = kvRecorder();
     const mocked = mockEnvironment(false, { kv: recorder.kv });
     const paused = yield* setDomainPaused(mocked.env, SITE_HOST, true);
+
     const update = mocked.statements.find((statement) =>
       statement.query.includes("UPDATE domains SET kill_switch_active")
     );
@@ -500,6 +502,7 @@ it.effect("stopping a test writes the stopped status", () =>
   Effect.gen(function* stopTest() {
     const mocked = mockEnvironment();
     const stopped = yield* stopExperiment(mocked.env, TEST_ID, SITE_HOST);
+
     const update = mocked.statements.find((statement) =>
       statement.query.includes("UPDATE tests SET status = 'stopped'")
     );
@@ -517,11 +520,13 @@ it.effect("promoting a test keeps the best treatment", () =>
   Effect.gen(function* promoteWinner() {
     const recorder = kvRecorder();
     const mocked = mockEnvironment(false, { kv: recorder.kv });
+
     const promoted = yield* promoteExperimentWinner(
       mocked.env,
       TEST_ID,
       SITE_HOST
     );
+
     const variantUpdate = mocked.statements.find((statement) =>
       statement.query.includes("UPDATE variants SET status = 'winner'")
     );
@@ -538,10 +543,12 @@ it.effect("promoting a test keeps the best treatment", () =>
 it.effect("registering a new site inserts a domain and returns the host", () =>
   Effect.gen(function* registerSite() {
     const mocked = mockEnvironment();
+
     const hostname = yield* registerSiteDomain(
       mocked.env,
       "https://new.example/"
     );
+
     const insert = mocked.statements.find((statement) =>
       statement.query.includes("INSERT INTO domains")
     );
@@ -570,14 +577,18 @@ it.effect("registering a known site does not insert a duplicate", () =>
 it.effect("the scheduled evaluator promotes running tests", () =>
   Effect.gen(function* scheduledEvaluator() {
     const recorder = kvRecorder();
+
     const mocked = mockEnvironment(false, {
       kv: recorder.kv,
       rowsForQuery: scheduledRowsForQuery,
     });
+
     const checked = yield* runScheduledEvaluation(mocked.env);
+
     const variantUpdate = mocked.statements.find((statement) =>
       statement.query.includes("UPDATE variants SET status = 'winner'")
     );
+
     const testUpdate = mocked.statements.find((statement) =>
       statement.query.includes("UPDATE tests SET status = 'winner'")
     );
@@ -587,10 +598,7 @@ it.effect("the scheduled evaluator promotes running tests", () =>
       expect.any(Number),
       "variant-v1",
     ]);
-    expect(testUpdate?.values).toStrictEqual([
-      expect.any(Number),
-      TEST_ID,
-    ]);
+    expect(testUpdate?.values).toStrictEqual([expect.any(Number), TEST_ID]);
     expect(recorder.deleted).toHaveLength(2);
   })
 );

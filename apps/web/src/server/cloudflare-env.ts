@@ -1092,12 +1092,7 @@ export const setDomainPaused = (
         .prepare(
           "UPDATE domains SET kill_switch_active = ?, kill_switch_activated_at = ?, updated_at = ? WHERE id = ?"
         )
-        .bind(
-          paused ? 1 : 0,
-          paused ? nowMs : null,
-          nowMs,
-          domain.id
-        ),
+        .bind(paused ? 1 : 0, paused ? nowMs : null, nowMs, domain.id),
       "d1.pauseDomain"
     );
 
@@ -1175,6 +1170,7 @@ export const promoteExperimentWinner = (
 
     const control =
       variants.find((variant) => isTruthyFlag(variant.is_control)) ?? first;
+
     const winner = pickBestTreatment(variants, control);
 
     if (winner.id === control.id) {
@@ -1356,11 +1352,13 @@ const noticeCopy = (notice: string | null): string =>
     ),
     Match.when(
       "promoted",
-      () => "Winner kept permanently. Every visitor now sees the winning variant."
+      () =>
+        "Winner kept permanently. Every visitor now sees the winning variant."
     ),
     Match.when(
       "added",
-      () => "Site registered. Install the script below to start collecting live traffic."
+      () =>
+        "Site registered. Install the script below to start collecting live traffic."
     ),
     Match.orElse(() => "")
   );

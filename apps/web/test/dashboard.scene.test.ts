@@ -28,9 +28,7 @@ it.effect(
         .expect(HtmlLocator.role("heading", { name: "Active Test" }))
         .toExist();
       scene
-        .expect(
-          Locator.text("Safety constitution active · Kill switch live")
-        )
+        .expect(Locator.text("Safety constitution active · Kill switch live"))
         .toExist();
       scene.expect(Locator.text("Code diff and Bayesian proof")).toExist();
 

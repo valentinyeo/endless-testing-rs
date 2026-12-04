@@ -147,8 +147,7 @@ const pauseButton = (
   props: DashboardPropsValue,
   model: DashboardModelValue
 ) => {
-  const paused =
-    model.status === "paused" || model.status === "kill_switched";
+  const paused = model.status === "paused" || model.status === "kill_switched";
 
   return h.form
     .attrs({ action: "/app/actions/pause", method: "post" })
@@ -257,11 +256,13 @@ const overview = (
                       `${countLabel(props.weeklyVisitors)} weekly visitors on ${props.siteHost}`
                     )
                 ),
-              h.p.class(dashboardStyles.visitor).children(
-                props.weeklyVisitors === 0
-                  ? "Waiting for first visitors"
-                  : "Live database telemetry"
-              )
+              h.p
+                .class(dashboardStyles.visitor)
+                .children(
+                  props.weeklyVisitors === 0
+                    ? "Waiting for first visitors"
+                    : "Live database telemetry"
+                )
             )
         ),
       h.section
@@ -354,26 +355,22 @@ const detail = (
       .class(dashboardStyles.trust)
       .children("Safety constitution active · Kill switch live"),
     h.div.class("flex flex-wrap gap-2").children(
-      h.form
-        .attrs({ action: "/app/actions/promote", method: "post" })
-        .children(
-          hiddenField(h, "site", props.siteHost),
-          hiddenField(h, "testId", selected.id),
-          h.button
-            .attrs({ class: dashboardStyles.primary, type: "submit" })
-            .on("click", Message.PromotedWinner({ testId: selected.id }))
-            .children("Keep winner permanently")
-        ),
-      h.form
-        .attrs({ action: "/app/actions/stop", method: "post" })
-        .children(
-          hiddenField(h, "site", props.siteHost),
-          hiddenField(h, "testId", selected.id),
-          h.button
-            .attrs({ class: dashboardStyles.secondary, type: "submit" })
-            .on("click", Message.StoppedTest({ testId: selected.id }))
-            .children("Stop test")
-        )
+      h.form.attrs({ action: "/app/actions/promote", method: "post" }).children(
+        hiddenField(h, "site", props.siteHost),
+        hiddenField(h, "testId", selected.id),
+        h.button
+          .attrs({ class: dashboardStyles.primary, type: "submit" })
+          .on("click", Message.PromotedWinner({ testId: selected.id }))
+          .children("Keep winner permanently")
+      ),
+      h.form.attrs({ action: "/app/actions/stop", method: "post" }).children(
+        hiddenField(h, "site", props.siteHost),
+        hiddenField(h, "testId", selected.id),
+        h.button
+          .attrs({ class: dashboardStyles.secondary, type: "submit" })
+          .on("click", Message.StoppedTest({ testId: selected.id }))
+          .children("Stop test")
+      )
     ),
     ...actionNotice(h, model),
     h.details
@@ -440,9 +437,7 @@ const setup = (
       .class(dashboardStyles.section)
       .children(
         h.h2.class(dashboardStyles.eyebrow).children("Install"),
-        h.pre
-          .class(dashboardStyles.snippet)
-          .children(snippetFor(props, model))
+        h.pre.class(dashboardStyles.snippet).children(snippetFor(props, model))
       )
   );
 
