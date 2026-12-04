@@ -6,7 +6,7 @@ import type {
   EventIngest,
 } from "@endless-testing/core/allocations";
 import { decideBayesianTest } from "@endless-testing/core/autonomous";
-import { Data, DateTime, Effect, Option, Random, Schema } from "effect";
+import { Data, DateTime, Effect, Match, Option, Random, Schema } from "effect";
 
 import type {
   DashboardPropsValue,
@@ -18,8 +18,8 @@ import { dashboardProps } from "./dashboard-page.js";
 import { defaultEdgeApiDeps } from "./edge-api.js";
 import type { EdgeApiDeps } from "./edge-api.js";
 
-export interface CloudflareD1Result<Row> {
-  readonly results?: readonly Row[];
+export interface CloudflareD1Result {
+  readonly results?: readonly unknown[];
 }
 
 export interface CloudflareD1RunResult {
@@ -27,11 +27,11 @@ export interface CloudflareD1RunResult {
 }
 
 export interface CloudflareD1PreparedStatement {
-  readonly all: <Row>() => Promise<CloudflareD1Result<Row>>;
+  readonly all: () => Promise<CloudflareD1Result>;
   readonly bind: (
     ...values: readonly unknown[]
   ) => CloudflareD1PreparedStatement;
-  readonly first: <Row>() => Promise<Row | null>;
+  readonly first: () => Promise<unknown>;
   readonly run: () => Promise<CloudflareD1RunResult>;
 }
 
@@ -63,57 +63,124 @@ class CloudflareBindingError extends Data.TaggedError("CloudflareBindingError")<
   readonly operation: string;
 }> {}
 
-interface DomainRow {
-  readonly host: string;
-  readonly id: string;
-  readonly kill_switch_active: number | boolean | null;
-  readonly name: string | null;
-}
+const FlagSchema = Schema.NullOr(Schema.Union([Schema.Finite, Schema.Boolean]));
 
-interface TestRunRow {
-  readonly id: string;
-  readonly status: string;
-  readonly url: string;
-}
-
-interface TestRow {
-  readonly id: string;
-  readonly meta: string | null;
-  readonly name: string;
-  readonly status: string;
-  readonly url?: string;
-}
-
-interface VariantRow {
-  readonly changes: string | null;
-  readonly conversions: number | null;
-  readonly css: string | null;
-  readonly id: string;
-  readonly impressions: number | null;
-  readonly is_control: number | boolean | null;
-  readonly js: string | null;
-  readonly key: string;
-  readonly name: string;
-  readonly requires_review?: number | boolean | null;
-  readonly status: string | null;
-}
-
-interface CountRow {
-  readonly cnt: number | null;
-}
-
-const VariantChangeWireSchema = Schema.Struct({
-  changeType: Schema.Literals(["text", "html", "css", "js", "attribute"]),
-  css: Schema.optionalKey(Schema.String),
-  description: Schema.optionalKey(Schema.String),
-  innerHtml: Schema.optionalKey(Schema.String),
-  js: Schema.optionalKey(Schema.String),
-  selector: Schema.NonEmptyString,
-  selectorType: Schema.Literals(["css", "xpath", "text"]),
+const DomainRowSchema = Schema.Struct({
+  host: Schema.String,
+  id: Schema.String,
+  kill_switch_active: FlagSchema,
+  name: Schema.NullOr(Schema.String),
 });
 
-const VariantChangesJson = Schema.fromJsonString(
-  Schema.Array(VariantChangeWireSchema)
+const TestRunRowSchema = Schema.Struct({
+  id: Schema.String,
+  status: Schema.String,
+  url: Schema.String,
+});
+
+const TestRowSchema = Schema.Struct({
+  id: Schema.String,
+  meta: Schema.NullOr(Schema.String),
+  name: Schema.String,
+  status: Schema.String,
+  url: Schema.optionalKey(Schema.String),
+});
+
+const VariantRowSchema = Schema.Struct({
+  changes: Schema.NullOr(Schema.String),
+  conversions: Schema.NullOr(Schema.Finite),
+  css: Schema.NullOr(Schema.String),
+  id: Schema.String,
+  impressions: Schema.NullOr(Schema.Finite),
+  is_control: FlagSchema,
+  js: Schema.NullOr(Schema.String),
+  key: Schema.String,
+  name: Schema.String,
+  requires_review: Schema.optionalKey(FlagSchema),
+  status: Schema.NullOr(Schema.String),
+});
+
+const CountRowSchema = Schema.Struct({
+  cnt: Schema.NullOr(Schema.Finite),
+});
+
+type DomainRow = DomainRowSchema.Type;
+
+type TestRunRow = TestRunRowSchema.Type;
+
+type TestRow = TestRowSchema.Type;
+
+type VariantRow = VariantRowSchema.Type;
+
+type CountRow = CountRowSchema.Type;
+
+const VariantChangeStrictSchema = Schema.Struct({
+  applyTiming: Schema.Literals([
+    "immediate",
+    "dom_ready",
+    "on_mutation",
+    "on_event",
+  ]),
+  changeType: Schema.Literals([
+    "text",
+    "html",
+    "attr",
+    "css",
+    "js",
+    "insert",
+    "remove",
+    "class",
+  ]),
+  cssText: Schema.optionalKey(Schema.String),
+  enabled: Schema.Boolean,
+  innerHtml: Schema.optionalKey(Schema.String),
+  insertHtml: Schema.optionalKey(Schema.String),
+  insertWhere: Schema.optionalKey(
+    Schema.Literals(["before", "after", "prepend", "append"])
+  ),
+  jsCode: Schema.optionalKey(Schema.String),
+  once: Schema.Boolean,
+  selector: Schema.NonEmptyString,
+  selectorType: Schema.Literals(["css", "xpath"]),
+  sortOrder: Schema.Int,
+});
+
+const LegacyChangeSchema = Schema.Struct({
+  applyTiming: Schema.optionalKey(
+    Schema.Literals(["immediate", "dom_ready", "on_mutation", "on_event"])
+  ),
+  changeType: Schema.optionalKey(
+    Schema.Literals([
+      "text",
+      "html",
+      "attr",
+      "css",
+      "js",
+      "insert",
+      "remove",
+      "class",
+      "attribute",
+    ])
+  ),
+  css: Schema.optionalKey(Schema.String),
+  cssText: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  enabled: Schema.optionalKey(Schema.Boolean),
+  innerHtml: Schema.optionalKey(Schema.String),
+  insertHtml: Schema.optionalKey(Schema.String),
+  insertWhere: Schema.optionalKey(
+    Schema.Literals(["before", "after", "prepend", "append"])
+  ),
+  js: Schema.optionalKey(Schema.String),
+  jsCode: Schema.optionalKey(Schema.String),
+  once: Schema.optionalKey(Schema.Boolean),
+  selector: Schema.NonEmptyString,
+  selectorType: Schema.optionalKey(Schema.Literals(["css", "xpath", "text"])),
+  sortOrder: Schema.optionalKey(Schema.Int),
+});
+
+const LegacyChangesJson = Schema.fromJsonString(
+  Schema.Array(LegacyChangeSchema)
 );
 
 const TestMetaJson = Schema.fromJsonString(
@@ -123,7 +190,7 @@ const TestMetaJson = Schema.fromJsonString(
 );
 
 const CachedVariantSchema = Schema.Struct({
-  changes: Schema.Array(VariantChangeWireSchema),
+  changes: Schema.Array(VariantChangeStrictSchema),
   conversions: Schema.Finite,
   css: Schema.NullOr(Schema.String),
   id: Schema.NonEmptyString,
@@ -162,23 +229,87 @@ const DEFAULT_SNIPPET_HOST = "appbe.endlesstesting.ai";
 
 const PREFERRED_SITE_HOST = "valentinyeo.com";
 
-const queryAll = <Row>(
+const readAll = (
   statement: CloudflareD1PreparedStatement,
   operation: string
-): Effect.Effect<readonly Row[], CloudflareBindingError> =>
+): Effect.Effect<readonly unknown[], CloudflareBindingError> =>
   Effect.tryPromise({
     catch: () => new CloudflareBindingError({ operation }),
-    try: () => statement.all<Row>(),
+    try: () => statement.all(),
   }).pipe(Effect.map((result) => result.results ?? []));
 
-const queryFirst = <Row>(
+const readFirst = (
   statement: CloudflareD1PreparedStatement,
   operation: string
-): Effect.Effect<Row | null, CloudflareBindingError> =>
+): Effect.Effect<unknown, CloudflareBindingError> =>
   Effect.tryPromise({
     catch: () => new CloudflareBindingError({ operation }),
-    try: () => statement.first<Row>(),
+    try: () => statement.first(),
   });
+
+const queryDomains = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<readonly DomainRow[], CloudflareBindingError> =>
+  readAll(statement, operation).pipe(
+    Effect.flatMap((rows) =>
+      Schema.decodeUnknownEffect(Schema.Array(DomainRowSchema))(rows).pipe(
+        Effect.mapError(() => new CloudflareBindingError({ operation }))
+      )
+    )
+  );
+
+const queryRuns = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<readonly TestRunRow[], CloudflareBindingError> =>
+  readAll(statement, operation).pipe(
+    Effect.flatMap((rows) =>
+      Schema.decodeUnknownEffect(Schema.Array(TestRunRowSchema))(rows).pipe(
+        Effect.mapError(() => new CloudflareBindingError({ operation }))
+      )
+    )
+  );
+
+const queryTests = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<readonly TestRow[], CloudflareBindingError> =>
+  readAll(statement, operation).pipe(
+    Effect.flatMap((rows) =>
+      Schema.decodeUnknownEffect(Schema.Array(TestRowSchema))(rows).pipe(
+        Effect.mapError(() => new CloudflareBindingError({ operation }))
+      )
+    )
+  );
+
+const queryVariants = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<readonly VariantRow[], CloudflareBindingError> =>
+  readAll(statement, operation).pipe(
+    Effect.flatMap((rows) =>
+      Schema.decodeUnknownEffect(Schema.Array(VariantRowSchema))(rows).pipe(
+        Effect.mapError(() => new CloudflareBindingError({ operation }))
+      )
+    )
+  );
+
+const queryCount = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<CountRow | null, CloudflareBindingError> =>
+  readFirst(statement, operation).pipe(
+    Effect.flatMap((raw) => {
+      if (raw === null || raw === undefined) {
+        return Effect.succeed(null);
+      }
+
+      return Schema.decodeUnknownEffect(CountRowSchema)(raw).pipe(
+        Effect.mapError(() => new CloudflareBindingError({ operation }))
+      );
+    })
+  );
 
 const executeRun = (
   statement: CloudflareD1PreparedStatement,
@@ -210,7 +341,7 @@ const extractPathname = (input: string): string => {
     return "/";
   }
 
-  const pathname = new URL(input).pathname;
+  const { pathname } = new URL(input);
 
   return pathname.length > 0 ? pathname : "/";
 };
@@ -219,18 +350,69 @@ const isTruthyFlag = (value: number | boolean | null | undefined): boolean =>
   value === true || value === 1;
 
 const toSafeCount = (value: number | null | undefined): number =>
-  typeof value === "number" && Number.isFinite(value) && value > 0
+  value !== null && value !== undefined && Number.isFinite(value) && value > 0
     ? Math.trunc(value)
     : 0;
 
-const parseVariantChanges = (raw: string | null) => {
+const firstDefined = <Value>(
+  ...values: readonly (Value | undefined)[]
+): Value | undefined => values.find((value) => value !== undefined);
+
+const toStrictChangeType = (
+  changeType: LegacyChangeSchema.Type["changeType"]
+): VariantChangeStrictSchema.Type["changeType"] => {
+  if (changeType === "attribute") {
+    return "attr";
+  }
+
+  return changeType ?? "text";
+};
+
+const toStrictSelectorType = (
+  selectorType: LegacyChangeSchema.Type["selectorType"]
+): VariantChangeStrictSchema.Type["selectorType"] => {
+  if (selectorType === "text") {
+    return "css";
+  }
+
+  return selectorType ?? "css";
+};
+
+const toStrictChange = (
+  item: LegacyChangeSchema.Type
+): VariantChangeStrictSchema.Type => {
+  const cssText = firstDefined(item.cssText, item.css);
+  const jsCode = firstDefined(item.jsCode, item.js);
+  const insertWhere = firstDefined(item.insertWhere);
+  const innerHtml = firstDefined(item.innerHtml);
+  const insertHtml = firstDefined(item.insertHtml);
+
+  return {
+    applyTiming: item.applyTiming ?? "immediate",
+    changeType: toStrictChangeType(item.changeType),
+    ...(cssText === undefined ? {} : { cssText }),
+    enabled: item.enabled ?? true,
+    ...(innerHtml === undefined ? {} : { innerHtml }),
+    ...(insertHtml === undefined ? {} : { insertHtml }),
+    ...(insertWhere === undefined ? {} : { insertWhere }),
+    ...(jsCode === undefined ? {} : { jsCode }),
+    once: item.once ?? true,
+    selector: item.selector,
+    selectorType: toStrictSelectorType(item.selectorType),
+    sortOrder: item.sortOrder ?? 0,
+  };
+};
+
+const parseVariantChanges = (
+  raw: string | null
+): readonly VariantChangeStrictSchema.Type[] => {
   if (raw === null || raw.length === 0) {
     return [];
   }
 
-  const decoded = Schema.decodeUnknownOption(VariantChangesJson)(raw);
+  const decoded = Schema.decodeUnknownOption(LegacyChangesJson)(raw);
 
-  return Option.isSome(decoded) ? decoded.value : [];
+  return Option.isSome(decoded) ? decoded.value.map(toStrictChange) : [];
 };
 
 const parseTargetSelector = (raw: string | null): string | null => {
@@ -276,7 +458,7 @@ const readCachedSnapshot = (
 
       return Schema.decodeUnknownEffect(CachedSnapshotJson)(raw).pipe(
         Effect.map((decoded): AllocationCandidateSnapshot => decoded),
-        Effect.catch(() => Effect.succeed(null))
+        Effect.orElseSucceed(() => null)
       );
     })
   );
@@ -331,7 +513,7 @@ const loadSnapshotFromD1 = Effect.fn("cloudflareEnv.loadSnapshotFromD1")(
   function* loadSnapshotFromD1(db: CloudflareD1Database, canonicalUrl: string) {
     const targetHost = extractHostname(canonicalUrl);
 
-    const domains = yield* queryAll<DomainRow>(
+    const domains = yield* queryDomains(
       db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
       "d1.domains"
     );
@@ -344,7 +526,7 @@ const loadSnapshotFromD1 = Effect.fn("cloudflareEnv.loadSnapshotFromD1")(
       return null;
     }
 
-    const runs = yield* queryAll<TestRunRow>(
+    const runs = yield* queryRuns(
       db
         .prepare(
           "SELECT id, url, status FROM test_runs WHERE domain_id = ? AND status = 'running' ORDER BY created_at DESC LIMIT 10"
@@ -361,7 +543,7 @@ const loadSnapshotFromD1 = Effect.fn("cloudflareEnv.loadSnapshotFromD1")(
       return null;
     }
 
-    const testRows = yield* queryAll<TestRow>(
+    const testRows = yield* queryTests(
       db
         .prepare(
           "SELECT id, name, status, meta FROM tests WHERE run_id = ? AND status IN ('running', 'winner') AND emergency_stop = 0 ORDER BY seq_within_run ASC"
@@ -373,7 +555,7 @@ const loadSnapshotFromD1 = Effect.fn("cloudflareEnv.loadSnapshotFromD1")(
     const tests: AllocationCandidateTest[] = [];
 
     for (const testRow of testRows) {
-      const variantRows = yield* queryAll<VariantRow>(
+      const variantRows = yield* queryVariants(
         db
           .prepare(
             "SELECT id, key, name, is_control, css, js, impressions, conversions, status, changes FROM variants WHERE test_id = ? AND (status IN ('running', 'winner') OR is_control = 1) ORDER BY is_control DESC, created_at ASC"
@@ -453,10 +635,7 @@ const persistEventToD1 = Effect.fn("cloudflareEnv.persistEventToD1")(
       variantId !== null &&
       variantId.length > 0
     ) {
-      if (
-        event.event_type === "impression" ||
-        event.event_type === "variant_applied"
-      ) {
+      if (event.event_type === "impression") {
         yield* executeRun(
           db
             .prepare(
@@ -521,18 +700,18 @@ export const createCloudflareEdgeApiDeps = (
 
         return yield* loadSnapshotFromD1(db, canonicalUrl);
       }).pipe(
-        Effect.catchTag("CloudflareBindingError", (error) =>
+        Effect.catchTag("CloudflareBindingError", (failure) =>
           Effect.logWarning(
-            `Cloudflare snapshot read failed (${error.operation})`
+            `Cloudflare snapshot read failed (${failure.operation})`
           ).pipe(Effect.as(null))
         )
       ),
     nowIso: baseDeps.nowIso,
     recordEvent: (event) =>
       persistEventToD1(env, event).pipe(
-        Effect.catchTag("CloudflareBindingError", (error) =>
+        Effect.catchTag("CloudflareBindingError", (failure) =>
           Effect.logWarning(
-            `Cloudflare event write failed (${error.operation})`
+            `Cloudflare event write failed (${failure.operation})`
           )
         )
       ),
@@ -662,12 +841,13 @@ const buildExperimentSummary = (
     0
   );
 
-  const confidencePct =
-    decision.kind === "winner"
-      ? Math.round(decision.pBest * 100)
-      : decision.kind === "continue"
-        ? Math.round(decision.leaderPBest * 100)
-        : 50;
+  const confidencePct = Match.value(decision).pipe(
+    Match.when({ kind: "winner" }, (value) => Math.round(value.pBest * 100)),
+    Match.when({ kind: "continue" }, (value) =>
+      Math.round(value.leaderPBest * 100)
+    ),
+    Match.orElse(() => 50)
+  );
 
   const status = mapExperimentStatus(testRow.status);
   const originalCopy = stripVariantLabelPrefix(control.name);
@@ -742,7 +922,7 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
     db: CloudflareD1Database,
     requestedSite: string | null
   ) {
-    const domains = yield* queryAll<DomainRow>(
+    const domains = yield* queryDomains(
       db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
       "d1.dashboardDomains"
     );
@@ -755,7 +935,7 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
 
     const siteHost = extractHostname(domain.host);
 
-    const testRows = yield* queryAll<TestRow>(
+    const testRows = yield* queryTests(
       db
         .prepare(
           "SELECT t.id, t.name, t.status, t.meta, r.url FROM tests t JOIN test_runs r ON t.run_id = r.id WHERE r.domain_id = ? ORDER BY CASE t.status WHEN 'running' THEN 0 WHEN 'winner' THEN 1 ELSE 2 END, t.updated_at DESC LIMIT ?"
@@ -767,7 +947,7 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
     const experiments: ExperimentSummaryValue[] = [];
 
     for (const testRow of testRows) {
-      const variants = yield* queryAll<VariantRow>(
+      const variants = yield* queryVariants(
         db
           .prepare(
             "SELECT id, name, key, is_control, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
@@ -785,7 +965,7 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
 
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
 
-    const weeklyRow = yield* queryFirst<CountRow>(
+    const weeklyRow = yield* queryCount(
       db
         .prepare(
           "SELECT COUNT(*) AS cnt FROM analytics_events WHERE page_url LIKE ? AND created_at >= ?"
@@ -835,9 +1015,9 @@ export const loadLiveDashboardProps = (
   }
 
   return loadDashboardFromD1(db, requestedSite).pipe(
-    Effect.catchTag("CloudflareBindingError", (error) =>
+    Effect.catchTag("CloudflareBindingError", (failure) =>
       Effect.logWarning(
-        `Cloudflare dashboard read failed (${error.operation})`
+        `Cloudflare dashboard read failed (${failure.operation})`
       ).pipe(Effect.as(dashboardProps))
     )
   );

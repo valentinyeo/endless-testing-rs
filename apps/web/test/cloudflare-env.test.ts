@@ -236,11 +236,10 @@ const statementOf = (
   };
 
   return {
-    all: <Row>() => {
+    all: () => {
       record();
 
-      // SAFETY: the mock returns the rows selected for this query, and every caller reads them as its own row type.
-      return Promise.resolve({ results: rows as readonly Row[] });
+      return Promise.resolve({ results: rows });
     },
     bind: (...next) =>
       statementOf(query, [...values, ...next], rows, statements),
@@ -312,6 +311,24 @@ it.effect("resolves a sticky allocation for a live domain from d1", () =>
     expect(snapshot?.runId).toBe(RUN_ID);
     expect(snapshot?.killSwitchActive).toBe(false);
     expect(snapshot?.url).toBe(CANONICAL_URL);
+    expect(mocked.statements.map((statement) => statement.query)).toContain(
+      "SELECT id, host, name, kill_switch_active FROM domains"
+    );
+
+    const rows = allocationsOf(snapshot, "visitor-1");
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.domainId).toBe(DOMAIN_ID);
+    expect(rows[0]?.runId).toBe(RUN_ID);
+    expect(rows[0]?.testId).toBe(TEST_ID);
+  })
+);
+
+it.effect("parses variant changes and selector from d1", () =>
+  Effect.gen(function* variantChanges() {
+    const mocked = mockEnvironment();
+    const deps = createCloudflareEdgeApiDeps(mocked.env);
+    const snapshot = yield* deps.getSnapshot(CANONICAL_URL);
 
     const [test] = snapshot?.tests ?? [];
     const treatment = test?.variants.find((variant) => variant.key === "v1");
@@ -328,16 +345,6 @@ it.effect("resolves a sticky allocation for a live domain from d1", () =>
     expect(treatment?.changes[0]?.selector).toBe(TARGET_SELECTOR);
     expect(treatment?.impressions).toBe(120);
     expect(treatment?.conversions).toBe(15);
-    expect(mocked.statements.map((statement) => statement.query)).toContain(
-      "SELECT id, host, name, kill_switch_active FROM domains"
-    );
-
-    const rows = allocationsOf(snapshot, "visitor-1");
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.domainId).toBe(DOMAIN_ID);
-    expect(rows[0]?.runId).toBe(RUN_ID);
-    expect(rows[0]?.testId).toBe(TEST_ID);
   })
 );
 
@@ -354,10 +361,12 @@ it.effect("allocates nothing while the domain kill switch is active", () =>
 it.effect("prefers a valid cached kv snapshot over d1", () =>
   Effect.gen(function* cachedSnapshot() {
     const mocked = mockEnvironment();
+
     const deps = createCloudflareEdgeApiDeps({
       ...mocked.env,
       ALLOCATION_CANDIDATES_KV: kvWithSnapshot(),
     });
+
     const snapshot = yield* deps.getSnapshot(CANONICAL_URL);
 
     expect(snapshot?.domainId).toBe("domain-cached");
