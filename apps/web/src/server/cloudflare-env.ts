@@ -91,11 +91,11 @@ const TestRowSchema = Schema.Struct({
 const VariantRowSchema = Schema.Struct({
   changes: Schema.NullOr(Schema.String),
   conversions: Schema.NullOr(Schema.Finite),
-  css: Schema.NullOr(Schema.String),
+  css: Schema.optionalKey(Schema.NullOr(Schema.String)),
   id: Schema.String,
   impressions: Schema.NullOr(Schema.Finite),
   is_control: FlagSchema,
-  js: Schema.NullOr(Schema.String),
+  js: Schema.optionalKey(Schema.NullOr(Schema.String)),
   key: Schema.String,
   name: Schema.String,
   requires_review: Schema.optionalKey(FlagSchema),
@@ -505,11 +505,11 @@ const matchesRunUrl = (runUrl: string, canonicalUrl: string): boolean => {
 const mapCandidateVariant = (row: VariantRow): AllocationCandidateVariant => ({
   changes: parseVariantChanges(row.changes),
   conversions: toSafeCount(row.conversions),
-  css: row.css,
+  css: row.css ?? null,
   id: row.id,
   impressions: toSafeCount(row.impressions),
   isControl: isTruthyFlag(row.is_control),
-  js: row.js,
+  js: row.js ?? null,
   key: row.key,
 });
 
@@ -972,7 +972,7 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
       const variants = yield* queryVariants(
         db
           .prepare(
-            "SELECT id, name, key, is_control, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
+            "SELECT id, name, key, is_control, css, js, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
           )
           .bind(testRow.id),
         "d1.dashboardVariants"
