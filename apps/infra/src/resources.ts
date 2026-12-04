@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 export const ENDLESS_DOMAINS = {
   admin: "admin.endlesstesting.ai",
   api: "api.endlesstesting.ai",
+  appbe: "appbe.endlesstesting.ai",
   dashboard: "dash.endlesstesting.ai",
   docs: "docs.endlesstesting.ai",
   landing: "endlesstesting.ai",

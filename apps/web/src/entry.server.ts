@@ -1,6 +1,11 @@
 import { Cause, Effect, Schema } from "effect";
 import effectUiAssetManifest from "virtual:effect-ui-assets";
 
+import {
+  createCloudflareEdgeApiDeps,
+  loadLiveDashboardProps,
+} from "./server/cloudflare-env.js";
+import type { CloudflareWorkerEnv } from "./server/cloudflare-env.js";
 import { renderDashboardDocument } from "./server/dashboard-page.js";
 import { renderDocsDocument } from "./server/docs-page.js";
 import { EffectUiAssets } from "./server/document.js";
@@ -28,11 +33,13 @@ const textResponse = (body: string, status: number) =>
   });
 
 const respond = Effect.fn("website.respond")(function* respond(
-  request: Request
+  request: Request,
+  env: CloudflareWorkerEnv | null
 ) {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
 
-  const apiResponse = yield* handleEdgeApiRequest(request);
+  const edgeDeps = createCloudflareEdgeApiDeps(env);
+  const apiResponse = yield* handleEdgeApiRequest(request, edgeDeps);
 
   if (apiResponse !== null) {
     return apiResponse;
@@ -59,8 +66,14 @@ const respond = Effect.fn("website.respond")(function* respond(
   }
 
   if (pathname === "/app") {
+    const liveProps = yield* loadLiveDashboardProps(
+      env,
+      searchParams.get("site")
+    );
+
     const html = yield* renderDashboardDocument(
-      effectUiAssets["dashboard-effect-ui"]
+      effectUiAssets["dashboard-effect-ui"],
+      liveProps
     );
 
     return new Response(request.method === "HEAD" ? null : html, {
@@ -91,9 +104,12 @@ const respond = Effect.fn("website.respond")(function* respond(
 
 const failed = () => textResponse("Website unavailable", 500);
 
-export const handleRequest = (request: Request) =>
+export const handleRequest = (
+  request: Request,
+  env?: CloudflareWorkerEnv
+) =>
   Effect.runPromise(
-    respond(request).pipe(
+    respond(request, env ?? null).pipe(
       Effect.catchCause((cause) =>
         Cause.hasInterruptsOnly(cause)
           ? Effect.interrupt

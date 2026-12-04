@@ -76,21 +76,21 @@ export const dashboardCanonicalUrl = "https://endlesstesting.ai/app";
 
 export const renderDashboardDocument = Effect.fn(
   "website.renderDashboardDocument"
-)(function* renderDashboardDocument(assets: typeof EffectUiAssets.Type) {
-  const rendered = yield* HtmlServer.renderToHtml(
-    DashboardPage,
-    dashboardProps
-  );
+)(function* renderDashboardDocument(
+  assets: typeof EffectUiAssets.Type,
+  props: DashboardPropsValue = dashboardProps
+) {
+  const rendered = yield* HtmlServer.renderToHtml(DashboardPage, props);
 
   const handoff = yield* Schema.encodeEffect(DashboardHandoff)({
-    props: dashboardProps,
+    props,
     state: rendered.state,
   });
 
   return renderDocument({
     assets,
     canonical: dashboardCanonicalUrl,
-    description: `Calm conversion testing for ${dashboardProps.siteHost}.`,
+    description: `Calm conversion testing for ${props.siteHost}.`,
     handoff: `<script type="application/json" id="${dashboardHandoffId}">${HtmlServer.serializeState(handoff)}</script>`,
     html: `<div id="${dashboardRootId}">${rendered.html}</div>`,
     title: "Endless Testing dashboard",

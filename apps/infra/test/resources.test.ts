@@ -55,7 +55,7 @@ it("the prod stage adopts and retains the existing named resources", () => {
 it("domains, crons, and bindings match what the Worker expects", () => {
   const hosts = Object.values(ENDLESS_DOMAINS);
 
-  expect(new Set(hosts).size).toBe(5);
+  expect(new Set(hosts).size).toBe(6);
   expect(
     hosts.every(
       (host) =>
