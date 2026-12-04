@@ -19,6 +19,11 @@
       "import": "./dist/contracts.js",
       "default": "./dist/contracts.js"
     },
+    "./autonomous": {
+      "types": "./src/autonomous.ts",
+      "import": "./dist/autonomous.js",
+      "default": "./dist/autonomous.js"
+    },
     "./allocations": {
       "types": "./src/allocations.ts",
       "import": "./dist/allocations.js",
