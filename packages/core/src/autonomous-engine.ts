@@ -173,6 +173,7 @@ export const evaluateCircuitBreaker = (
     input.controlImpressions > 0
       ? input.controlConversions / input.controlImpressions
       : 0;
+
   const variantRate =
     input.variantImpressions > 0
       ? input.variantConversions / input.variantImpressions
@@ -212,6 +213,7 @@ export const validateCandidateVariant = (
 
   for (const change of draft.changes) {
     const innerHtml = change.innerHtml ?? "";
+
     const isContentChange =
       change.changeType === "text" || change.changeType === "html";
 

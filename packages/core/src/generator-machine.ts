@@ -21,7 +21,7 @@ export type GeneratorOutcome = Data.TaggedEnum<{
     readonly estCostUsd: number;
     readonly model: string;
   };
-  BlockedUnpaid: Record<never, never>;
+  BlockedUnpaid: { readonly reason: "unpaid" };
   BlockedBudgetCap: {
     readonly monthlyCapUsd: number;
     readonly spentUsd: number;
@@ -129,7 +129,7 @@ export const variantGeneratorMachine = setupEffect({
           return {
             context: {
               input: context.input,
-              outcome: generatorOutcome.BlockedUnpaid(),
+              outcome: generatorOutcome.BlockedUnpaid({ reason: "unpaid" }),
             },
             target: "blockedUnpaid",
           };

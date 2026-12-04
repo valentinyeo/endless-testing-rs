@@ -22,7 +22,7 @@ import type { EndlessCapabilityError } from "./endless-errors.js";
 export type EvaluatorOutcome = Data.TaggedEnum<{
   Promoted: { readonly pBest: number; readonly variantId: string };
   CircuitBroken: { readonly reason: string; readonly variantId: string };
-  Inconclusive: Record<never, never>;
+  Inconclusive: { readonly reason: "max_age_reached" };
   Continued: { readonly leaderPBest: number };
   Failed: { readonly cause: Cause.Cause<EndlessCapabilityError> };
 }>;
@@ -76,7 +76,7 @@ const decide = (input: EvaluatorInput): EvaluatorOutcome => {
   }
 
   if (decision.kind === "inconclusive") {
-    return evaluatorOutcome.Inconclusive();
+    return evaluatorOutcome.Inconclusive({ reason: "max_age_reached" });
   }
 
   return evaluatorOutcome.Continued({ leaderPBest: decision.leaderPBest });
@@ -140,7 +140,9 @@ export const autonomousEvaluatorMachine = setupEffect({
             Inconclusive: () => ({
               context: {
                 input: context.input,
-                outcome: evaluatorOutcome.Inconclusive(),
+                outcome: evaluatorOutcome.Inconclusive({
+                  reason: "max_age_reached",
+                }),
               },
               target: "inconclusive",
             }),
