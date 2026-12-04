@@ -45,6 +45,10 @@ export const renderDocument = (application: RenderedDocument) =>
         `<link rel="stylesheet" crossorigin href="${escapeAttribute(href)}">`
     ),
     `</head><body><div id="root">${application.html}</div>`,
-    `<script type="module" crossorigin src="${escapeAttribute(application.assets.entryScript)}"></script>`,
+    ...(application.assets.entryScript === ""
+      ? []
+      : [
+          `<script type="module" crossorigin src="${escapeAttribute(application.assets.entryScript)}"></script>`,
+        ]),
     "</body></html>",
   ].join("\n");

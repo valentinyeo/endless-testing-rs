@@ -1,5 +1,14 @@
 declare module "virtual:effect-ui-assets" {
-  const assets: unknown;
+  interface EffectUiAssetSet {
+    readonly entryScript: string;
+    readonly modulePreloads: ReadonlyArray<string>;
+    readonly stylesheets: ReadonlyArray<string>;
+  }
+
+  const assets: Record<
+    "dashboard-effect-ui" | "plan-effect-ui",
+    EffectUiAssetSet
+  >;
 
   export default assets;
 }

@@ -4,10 +4,20 @@
   :root {
     color-scheme: light dark;
     --accent: #ff1493;
-    --surface: light-dark(#f4f4f5, #1f1f2b);
-    --rule: light-dark(#d4d4d8, #3a3a4a);
-    --rule-strong: light-dark(#a1a1aa, #5c5c70);
-    --text-muted: light-dark(#52525b, #b4b4c0);
+    --canvas: light-dark(oklch(0.985 0.003 265), oklch(0.14 0.008 265));
+    --surface: light-dark(oklch(0.967 0.004 265), oklch(0.19 0.01 265));
+    --surface-raised: light-dark(oklch(0.995 0.002 265), oklch(0.23 0.012 265));
+    --rule: light-dark(oklch(0.9 0.006 265), oklch(0.32 0.014 265));
+    --rule-strong: light-dark(oklch(0.8 0.01 265), oklch(0.42 0.018 265));
+    --text-muted: light-dark(oklch(0.46 0.015 265), oklch(0.74 0.015 265));
+    --primary: light-dark(oklch(0.52 0.19 270), oklch(0.54 0.19 270));
+    --on-primary: light-dark(oklch(0.99 0.002 265), oklch(0.99 0.002 265));
+    --positive: light-dark(oklch(0.44 0.12 158), oklch(0.74 0.15 158));
+    --positive-soft: light-dark(oklch(0.94 0.04 158), oklch(0.26 0.05 158));
+    --warning: light-dark(oklch(0.52 0.12 75), oklch(0.8 0.14 75));
+    --warning-soft: light-dark(oklch(0.95 0.04 75), oklch(0.3 0.05 75));
+    --danger: light-dark(oklch(0.5 0.19 25), oklch(0.68 0.19 25));
+    --danger-soft: light-dark(oklch(0.95 0.04 25), oklch(0.3 0.06 25));
     --pressed: light-dark(#18181b, #f4f4f5);
     --on-pressed: light-dark(#fafafa, #18181b);
     --space-tight: 0.5rem;
@@ -19,6 +29,7 @@
     background: Canvas;
     color: CanvasText;
     font-family: system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
     line-height: 1.5;
   }
 

@@ -37,6 +37,16 @@ const heading = (h: PlanHtml, props: PlanPropsValue) =>
       h.p.class(planStyles.lead).children(props.summary)
     );
 
+const nav = (h: PlanHtml) =>
+  h.nav
+    .attrs({ "aria-label": "Site", class: planStyles.nav })
+    .children(
+      h.a
+        .attrs({ class: planStyles.navLink, href: "/app" })
+        .children("Dashboard"),
+      h.a.attrs({ class: planStyles.navLink, href: "/docs" }).children("Docs")
+    );
+
 const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
   h.section
     .attrs({ "aria-label": planCopy.pricingLabel, class: planStyles.card })
@@ -61,4 +71,4 @@ const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
 export const view = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
   h.main
     .class(planStyles.page)
-    .children(heading(h, props), pricing(h, props, model));
+    .children(nav(h), heading(h, props), pricing(h, props, model));

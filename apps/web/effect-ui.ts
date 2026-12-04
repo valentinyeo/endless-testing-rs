@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import type { Plugin } from "vite";
 
 export const effectUiEntries = {
+  "dashboard-effect-ui": "src/client/dashboard/entry.ts",
   "plan-effect-ui": "src/client/plan/entry.ts",
 };
 

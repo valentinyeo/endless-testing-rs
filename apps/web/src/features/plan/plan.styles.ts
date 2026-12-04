@@ -7,6 +7,8 @@ export const planStyles = {
   eyebrow: "m-0 text-sm text-muted-foreground",
   header: "grid gap-tight",
   lead: "m-0 text-muted-foreground",
+  nav: "flex gap-small text-sm",
+  navLink: `text-muted-foreground no-underline ${focus}`,
   note: "m-0 text-sm text-muted-foreground",
   page: "mx-auto grid max-w-2xl gap-section p-section",
   price: "m-0 text-4xl font-bold",
