@@ -21,8 +21,9 @@ jobs:
         run: corepack enable && corepack prepare pnpm@11.29.0 --activate
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Format
-        run: pnpm exec oxfmt .
+      - name: Format and autofix lint spacing
+        run: |
+          pnpm run fix || pnpm exec oxfmt .
       - name: Commit and push formatted files when changed
         run: |
           if git diff --quiet; then
