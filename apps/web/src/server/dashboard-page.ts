@@ -28,7 +28,7 @@ export const dashboardProps: DashboardPropsValue = {
       title: "Pricing headline",
       variantCopy: "Pricing that pays for itself.",
       variantRate: 10,
-      visitors: 12480,
+      visitors: 12_480,
     },
     {
       bakeDiff: [
@@ -69,7 +69,7 @@ export const dashboardProps: DashboardPropsValue = {
   initialStatus: "healthy",
   siteHost: "shop.example.com",
   snippetHost: "api.endlesstesting.ai",
-  weeklyVisitors: 18420,
+  weeklyVisitors: 18_420,
 };
 
 export const dashboardCanonicalUrl = "https://endlesstesting.ai/app";

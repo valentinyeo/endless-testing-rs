@@ -4,7 +4,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "virtual:effect-ui-assets": new URL(
-        "./test/effect-ui-assets.ts",
+        "test/effect-ui-assets.ts",
         import.meta.url
       ).pathname,
     },

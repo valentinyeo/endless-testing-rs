@@ -32,12 +32,12 @@ export const ExperimentSummary = Schema.Struct({
   id: Schema.String,
   liftLabel: Schema.String,
   originalCopy: Schema.String,
-  originalRate: Schema.Number,
+  originalRate: Schema.Finite,
   path: Schema.String,
   status: ExperimentStatus,
   title: Schema.String,
   variantCopy: Schema.String,
-  variantRate: Schema.Number,
+  variantRate: Schema.Finite,
   visitors: Schema.Int,
 });
 

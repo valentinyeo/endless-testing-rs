@@ -26,7 +26,7 @@ const escapeHtml = (value: string) =>
 
 const snippet = `<script async src="https://api.endlesstesting.ai/api/sdk.js" data-site="shop.example.com"></script>`;
 
-const section = (heading: string, paragraphs: ReadonlyArray<string>) =>
+const section = (heading: string, paragraphs: readonly string[]) =>
   [
     `<section class="${docsStyles.section}">`,
     `<h2 class="${docsStyles.heading}">${heading}</h2>`,
