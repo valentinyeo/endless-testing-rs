@@ -112,3 +112,53 @@ export type {
   VariantStatus,
   WeeklyReceiptId,
 } from "./domain.js";
+
+export {
+  diagnoseSnippet,
+  endlessCapabilities,
+  endlessContracts,
+  getWeeklyReceipt,
+  listSites,
+  listTests,
+  previewUrlAudit,
+  promoteWinner,
+  registerSite,
+  toggleKillSwitch,
+  updateBrandBrief,
+} from "./endless-capabilities.js";
+
+export {
+  AuditLeakSchema,
+  AuditPreviewSchema,
+  SiteRegistrationOutputSchema,
+  SiteSummarySchema,
+  TestSummarySchema,
+  WeeklyReceiptOutputSchema,
+  diagnoseSnippetContract,
+  getWeeklyReceiptContract,
+  listSitesContract,
+  listTestsContract,
+  previewUrlAuditContract,
+  promoteWinnerContract,
+  registerSiteContract,
+  toggleKillSwitchContract,
+  updateBrandBriefContract,
+} from "./endless-contracts.js";
+
+export type {
+  AuditLeak,
+  AuditPreview,
+  SiteRegistrationOutput,
+  SiteSummary,
+  TestSummary,
+  WeeklyReceiptOutput,
+} from "./endless-contracts.js";
+
+export { EndlessCapabilityError } from "./endless-errors.js";
+
+export {
+  EndlessWorkspace,
+  makeInMemoryEndlessWorkspace,
+} from "./endless-workspace.js";
+
+export type { EndlessWorkspaceService } from "./endless-workspace.js";

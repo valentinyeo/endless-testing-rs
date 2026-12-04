@@ -28,6 +28,11 @@
       "types": "./src/plan.ts",
       "import": "./dist/plan.js",
       "default": "./dist/plan.js"
+    },
+    "./endless": {
+      "types": "./src/endless-capabilities.ts",
+      "import": "./dist/endless-capabilities.js",
+      "default": "./dist/endless-capabilities.js"
     }
   },
   "scripts": {
