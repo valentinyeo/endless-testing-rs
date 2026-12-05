@@ -19,10 +19,7 @@ import { handleEdgeApiRequest } from "./server/edge-api.js";
 import { renderPlanDocument } from "./server/plan-page.js";
 import { planProps } from "./server/plan-summary.js";
 import { securityHeaders } from "./server/security.js";
-import {
-  isSafePublicAuditUrl,
-  runLiveUrlAudit,
-} from "./server/url-audit.js";
+import { isSafePublicAuditUrl, runLiveUrlAudit } from "./server/url-audit.js";
 
 export const prerenderPaths = ["/", "/app", "/docs"];
 

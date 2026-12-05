@@ -80,50 +80,48 @@ it.effect(
     })
 );
 
-it.effect(
-  "the audit extracts real hero and CTA copy into safe proposals",
-  () =>
-    Effect.sync(() => {
-      expect(report.title).toContain("Ship more A/B tests, faster.");
-      expect(report.headline).toBe("Ship more A/B tests, faster.");
-      expect(report.primaryCta).toBe("Book a free call today");
-      expect(report.proposals).toHaveLength(2);
+it.effect("the audit extracts real hero and CTA copy into safe proposals", () =>
+  Effect.sync(() => {
+    expect(report.title).toContain("Ship more A/B tests, faster.");
+    expect(report.headline).toBe("Ship more A/B tests, faster.");
+    expect(report.primaryCta).toBe("Book a free call today");
+    expect(report.proposals).toHaveLength(2);
 
-      for (const proposal of report.proposals) {
-        expect(proposal.safe).toBe(true);
-        expect(proposal.variantCopy).not.toBe(proposal.originalCopy);
+    for (const proposal of report.proposals) {
+      expect(proposal.safe).toBe(true);
+      expect(proposal.variantCopy).not.toBe(proposal.originalCopy);
 
-        const result = validateCandidateVariant(
-          {
-            changes: [
-              {
-                applyTiming: "immediate",
-                changeType: "text",
-                enabled: true,
-                innerHtml: proposal.variantCopy,
-                once: true,
-                selector: proposal.selector,
-                selectorType: "css",
-                sortOrder: 0,
-              },
-            ],
-            claimSafetyFlags: [],
-            claimsGrounded: true,
-            clsDeltaMs: 0,
-            consoleErrorCount: 0,
-            copy: proposal.variantCopy,
-            mobileOverflowPx: 0,
-            name: proposal.element,
-          },
-          ["revolutionary", "game-changer", "guaranteed", "10x"],
-          []
-        );
+      const result = validateCandidateVariant(
+        {
+          changes: [
+            {
+              applyTiming: "immediate",
+              changeType: "text",
+              enabled: true,
+              innerHtml: proposal.variantCopy,
+              once: true,
+              selector: proposal.selector,
+              selectorType: "css",
+              sortOrder: 0,
+            },
+          ],
+          claimSafetyFlags: [],
+          claimsGrounded: true,
+          clsDeltaMs: 0,
+          consoleErrorCount: 0,
+          copy: proposal.variantCopy,
+          mobileOverflowPx: 0,
+          name: proposal.element,
+        },
+        ["revolutionary", "game-changer", "guaranteed", "10x"],
+        []
+      );
 
-        expect(result).toEqual({ passed: true, violations: [] });
-      }
+      expect(result).toEqual({ passed: true, violations: [] });
+    }
 
-      expect(report.proposals[1]?.variantCopy).toBe("Get your free call");
-    })
+    expect(report.proposals[1]?.variantCopy).toBe("Get your free call");
+  })
 );
 
 it.effect("GET /api/audit returns the live report for a public url", () =>
