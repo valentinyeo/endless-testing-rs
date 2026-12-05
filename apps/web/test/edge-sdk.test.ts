@@ -1,9 +1,6 @@
 import { expect, it } from "@effect/vitest";
 
-import {
-  EDGE_SDK_BODY,
-  MAX_EDGE_SDK_BYTES,
-} from "../src/server/edge-sdk.js";
+import { EDGE_SDK_BODY, MAX_EDGE_SDK_BYTES } from "../src/server/edge-sdk.js";
 
 const sdkBytes = () => new TextEncoder().encode(EDGE_SDK_BODY).length;
 
