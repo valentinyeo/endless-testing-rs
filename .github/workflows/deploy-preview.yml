@@ -71,4 +71,7 @@ jobs:
           done
           curl -sS "${PREVIEW_URL}/app?site=valentinyeo.com" | grep -q "valentinyeo.com"
           curl -fsSI "${PREVIEW_URL}/api/sdk.js" | head -n 1 | grep -q "200"
+          SDK_BYTES="$(curl -fsS "${PREVIEW_URL}/api/sdk.js" | wc -c)"
+          echo "GET /api/sdk.js -> ${SDK_BYTES} bytes"
+          test "$SDK_BYTES" -lt 3000
           echo "LIVE_PREVIEW_URL=${PREVIEW_URL}"

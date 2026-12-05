@@ -151,13 +151,19 @@ it.effect("the sdk is served uncached as javascript with open CORS", () =>
   })
 );
 
-it.effect("the default sdk body is a non-empty loader", () =>
-  Effect.gen(function* defaultSdk() {
-    const response = yield* call("/api/sdk.js", {}, defaultEdgeApiDeps);
-    const body = yield* Effect.promise(() => response.text());
+it.effect(
+  "the default sdk body is a lean single-hop edge script under 3 KB",
+  () =>
+    Effect.gen(function* defaultSdk() {
+      const response = yield* call("/api/sdk.js", {}, defaultEdgeApiDeps);
+      const body = yield* Effect.promise(() => response.text());
 
-    expect(body).toContain("/sdk-headless.js");
-  })
+      expect(new TextEncoder().encode(body).length).toBeLessThan(3000);
+      expect(body).toContain("by-url-allocations");
+      expect(body).toContain("/api/events");
+      expect(body).toContain("AB_CONFIG");
+      expect(body).toContain("sendBeacon");
+    })
 );
 
 it.effect("head requests answer health and sdk with empty bodies", () =>

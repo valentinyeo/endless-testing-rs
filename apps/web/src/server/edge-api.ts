@@ -10,6 +10,7 @@ import type {
 } from "@endless-testing/core/allocations";
 import { DateTime, Effect } from "effect";
 
+import { EDGE_SDK_BODY } from "./edge-sdk.js";
 import { securityHeaders } from "./security.js";
 
 export interface EdgeApiDeps {
@@ -21,22 +22,11 @@ export interface EdgeApiDeps {
   readonly sdkBody: string;
 }
 
-const fallbackSdkBody = [
-  "(function(){",
-  "var current=document.currentScript;",
-  'var origin=current&&current.src?new URL(current.src).origin:"";',
-  'var loader=document.createElement("script");',
-  'loader.src=origin+"/sdk-headless.js";',
-  "loader.async=false;",
-  "document.head.appendChild(loader);",
-  "})();",
-].join("");
-
 export const defaultEdgeApiDeps: EdgeApiDeps = {
   getSnapshot: () => Effect.succeed(null),
   nowIso: () => DateTime.now.pipe(Effect.map(DateTime.formatIso)),
   recordEvent: () => Effect.void,
-  sdkBody: fallbackSdkBody,
+  sdkBody: EDGE_SDK_BODY,
 };
 
 const corsOrigin = { "Access-Control-Allow-Origin": "*" };
