@@ -198,18 +198,17 @@ const respond = Effect.fn("website.respond")(function* respond(
       } else {
         const report = yield* runLiveUrlAudit(safeUrl);
 
-        if (report === null) {
-          props = {
-            ...planProps,
-            auditError: "Could not read that public page.",
-          };
-        } else {
-          props = {
-            ...planProps,
-            auditProposals: report.proposals,
-            auditUrl: report.url,
-          };
-        }
+        props =
+          report === null
+            ? {
+                ...planProps,
+                auditError: "Could not read that public page.",
+              }
+            : {
+                ...planProps,
+                auditProposals: report.proposals,
+                auditUrl: report.url,
+              };
       }
     }
 

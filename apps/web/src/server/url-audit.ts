@@ -30,14 +30,14 @@ const FORBIDDEN_WORDS: readonly string[] = [
   "10x",
 ];
 
-const FILLER_WORDS: readonly string[] = [
+const FILLER_WORDS = new Set([
   "please",
   "now",
   "here",
   "today",
   "just",
   "simply",
-];
+]);
 
 const PRIVATE_HOST_PREFIXES: readonly string[] = [
   "127.",
@@ -64,7 +64,7 @@ const CTA_RATIONALE = "Tightens the primary action into direct phrasing.";
 
 const secondOctet = (hostname: string): number => {
   const parts = hostname.split(".");
-  const value = Number.parseInt(parts[1] ?? "", 10);
+  const value = Math.trunc(Number(parts[1] ?? ""));
 
   return Number.isFinite(value) ? value : -1;
 };
@@ -145,9 +145,9 @@ const tagPattern = (tag: string): RegExp =>
   new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "iu");
 
 const primaryAnchorPattern =
-  /<a\b[^>]*class\s*=\s*(["'])[^"']*\bbtn[^"']*\1[^>]*>([\s\S]*?)<\/a>/iu;
+  /<a\b[^>]*class\s*=\s*(?<quote>["'])[^"']*\bbtn[^"']*\k<quote>[^>]*>(?<text>[\s\S]*?)<\/a>/iu;
 
-const primaryButtonPattern = /<button\b[^>]*>([\s\S]*?)<\/button>/iu;
+const primaryButtonPattern = /<button\b[^>]*>(?<text>[\s\S]*?)<\/button>/iu;
 
 const extractTagText = (html: string, tag: string): string => {
   const match = tagPattern(tag).exec(html);
@@ -159,23 +159,19 @@ const extractTagText = (html: string, tag: string): string => {
   return plainText(match[1] ?? "");
 };
 
-const matchTextAt = (
-  html: string,
-  pattern: RegExp,
-  group: number
-): string | null => {
+const matchTextAt = (html: string, pattern: RegExp): string | null => {
   const match = pattern.exec(html);
 
   if (match === null) {
     return null;
   }
 
-  return plainText(match[group] ?? "");
+  return plainText(match.groups?.text ?? "");
 };
 
 const primaryCtaText = (html: string): string =>
-  matchTextAt(html, primaryAnchorPattern, 2) ??
-  matchTextAt(html, primaryButtonPattern, 1) ??
+  matchTextAt(html, primaryAnchorPattern) ??
+  matchTextAt(html, primaryButtonPattern) ??
   "";
 
 const toSentence = (value: string): string => {
@@ -199,13 +195,179 @@ const tightenCopy = (value: string, limit: number): string => {
   const words = sentence
     .split(" ")
     .filter((word) => word.length > 0)
-    .filter((word) => !FILLER_WORDS.includes(word.toLowerCase()));
+    .filter((word) => !FILLER_WORDS.has(word.toLowerCase()));
 
   if (words.length === 0) {
     return sentence;
   }
 
   return words.slice(0, limit).join(" ");
+};
+
+const lowerFirst = (value: string): string =>
+  `${value.charAt(0).toLowerCase()}${value.slice(1)}`;
+
+const lowerFirstWord = (value: string): string => {
+  const spaceAt = value.indexOf(" ");
+  const head = spaceAt === -1 ? value : value.slice(0, spaceAt);
+  const tail = spaceAt === -1 ? "" : value.slice(spaceAt);
+  const rest = head.slice(1);
+  const plainWord = rest === rest.toLowerCase();
+
+  return `${plainWord ? lowerFirst(head) : head}${tail}`;
+};
+
+const firstDistinct = (
+  original: string,
+  reframes: readonly (string | null)[]
+): string | null => {
+  for (const reframe of reframes) {
+    if (reframe !== null && reframe.length > 0 && reframe !== original) {
+      return reframe;
+    }
+  }
+
+  return null;
+};
+
+const reframeShipped = (value: string): string | null => {
+  const match = /^(?<lead>.+?),\s+shipped\s+(?<rest>.+)$/iu.exec(value);
+
+  if (match === null) {
+    return null;
+  }
+
+  const lead = match.groups?.lead ?? "";
+  const rest = match.groups?.rest ?? "";
+
+  if (lead.length === 0 || rest.length === 0) {
+    return null;
+  }
+
+  return `Ship ${lowerFirst(lead)}, ${rest}`;
+};
+
+const reframeTwoClause = (value: string): string | null => {
+  const commaAt = value.indexOf(", ");
+
+  if (commaAt <= 0) {
+    return null;
+  }
+
+  const lead = toSentence(value.slice(0, commaAt));
+  const rest = toSentence(value.slice(commaAt + 2));
+
+  if (lead.length === 0 || rest.length === 0) {
+    return null;
+  }
+
+  return `${rest}: ${lowerFirstWord(lead)}.`;
+};
+
+const FILLER_PREFIXES: readonly string[] = [
+  "Welcome to ",
+  "Introducing ",
+  "Simple ",
+  "The ",
+];
+
+const stripFillerPrefix = (value: string): string | null => {
+  const lowered = value.toLowerCase();
+
+  const prefix = FILLER_PREFIXES.find((candidate) =>
+    lowered.startsWith(candidate.toLowerCase())
+  );
+
+  if (prefix === undefined) {
+    return null;
+  }
+
+  return toSentence(value.slice(prefix.length));
+};
+
+const IMPERATIVE_VERBS = new Set([
+  "book",
+  "build",
+  "get",
+  "grow",
+  "join",
+  "learn",
+  "make",
+  "request",
+  "schedule",
+  "see",
+  "ship",
+  "sign",
+  "start",
+  "talk",
+  "try",
+]);
+
+const plainReframe = (value: string): string => {
+  const first = value.split(" ")[0] ?? "";
+
+  return IMPERATIVE_VERBS.has(first.toLowerCase())
+    ? `How to ${lowerFirstWord(value)}`
+    : `Get ${lowerFirstWord(value)}`;
+};
+
+const headlineVariant = (value: string): string => {
+  const original = toSentence(value);
+
+  if (original.length === 0) {
+    return original;
+  }
+
+  const reframed = firstDistinct(original, [
+    reframeShipped(original),
+    reframeTwoClause(original),
+    stripFillerPrefix(original),
+  ]);
+
+  return reframed ?? plainReframe(original);
+};
+
+interface CtaReframe {
+  readonly prefix: string;
+  readonly replacement: string;
+}
+
+const CTA_REFRAMES: readonly CtaReframe[] = [
+  { prefix: "book a ", replacement: "Get your " },
+  { prefix: "schedule a ", replacement: "Book your " },
+  { prefix: "request a ", replacement: "Get your " },
+  { prefix: "start ", replacement: "Try " },
+  { prefix: "sign up", replacement: "Get started" },
+];
+
+const reframeCtaPrefix = (value: string): string | null => {
+  const lowered = value.toLowerCase();
+
+  const found = CTA_REFRAMES.find((reframe) =>
+    lowered.startsWith(reframe.prefix)
+  );
+
+  if (found === undefined) {
+    return null;
+  }
+
+  return `${found.replacement}${value.slice(found.prefix.length)}`;
+};
+
+const ctaVariant = (value: string): string => {
+  const original = toSentence(value);
+
+  if (original.length === 0) {
+    return original;
+  }
+
+  const reframed = reframeCtaPrefix(original);
+
+  if (reframed !== null && reframed !== original) {
+    return reframed;
+  }
+
+  return `Get started: ${original}`;
 };
 
 const toProposal = (
@@ -274,14 +436,14 @@ export const auditHtmlDocument = (
       "h1",
       "Hero headline",
       headlineSource,
-      tightenCopy(headlineSource, HEADLINE_WORD_LIMIT),
+      headlineVariant(tightenCopy(headlineSource, HEADLINE_WORD_LIMIT)),
       HEADLINE_RATIONALE
     ),
     toProposal(
       "a.btn-primary, button",
       "Primary CTA",
       cta,
-      tightenCopy(cta, CTA_WORD_LIMIT),
+      ctaVariant(tightenCopy(cta, CTA_WORD_LIMIT)),
       CTA_RATIONALE
     ),
   ].filter(isProposal);

@@ -91,6 +91,7 @@ it.effect(
 
       for (const proposal of report.proposals) {
         expect(proposal.safe).toBe(true);
+        expect(proposal.variantCopy).not.toBe(proposal.originalCopy);
 
         const result = validateCandidateVariant(
           {
@@ -121,7 +122,7 @@ it.effect(
         expect(result).toEqual({ passed: true, violations: [] });
       }
 
-      expect(report.proposals[1]?.variantCopy).toBe("Book a free call");
+      expect(report.proposals[1]?.variantCopy).toBe("Get your free call");
     })
 );
 
