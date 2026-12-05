@@ -45,7 +45,7 @@ jobs:
             "assets": {
               "directory": "apps/web/dist/client",
               "html_handling": "drop-trailing-slash",
-              "run_worker_first": ["/api/*", "/app"]
+              "run_worker_first": ["/api/*", "/app", "/"]
             },
             "d1_databases": [{ "binding": "DB", "database_name": "endlesstesting-prod", "database_id": "66e1e871-96d6-4681-86a1-d11711542d5e" }],
             "kv_namespaces": [{ "binding": "ALLOCATION_CANDIDATES_KV", "id": "7cc797a2e80b47b491b3eb5b794dff1b" }],
@@ -70,6 +70,9 @@ jobs:
             test "$CODE" = "200"
           done
           curl -sS "${PREVIEW_URL}/app?site=valentinyeo.com" | grep -q "valentinyeo.com"
+          curl -fsS "${PREVIEW_URL}/api/audit?url=https://valentinyeo.com/" | grep -q "More A/B tests, shipped faster."
+          curl -fsS "${PREVIEW_URL}/?audit=https://valentinyeo.com/" | grep -q "More A/B tests, shipped faster."
+          curl -fsS "${PREVIEW_URL}/api/tests/bake-diff?testId=t5a1d9b0-2026-4c04-9f05-herohead0001" | grep -q "Ship more A/B tests, faster."
           curl -fsSI "${PREVIEW_URL}/api/sdk.js" | head -n 1 | grep -q "200"
           SDK_BYTES="$(curl -fsS "${PREVIEW_URL}/api/sdk.js" | wc -c)"
           echo "GET /api/sdk.js -> ${SDK_BYTES} bytes"

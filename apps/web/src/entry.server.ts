@@ -1,6 +1,7 @@
 import { Cause, Effect, Schema } from "effect";
 import effectUiAssetManifest from "virtual:effect-ui-assets";
 
+import type { PlanPropsValue } from "./client/plan/model.js";
 import {
   createCloudflareEdgeApiDeps,
   loadLiveDashboardProps,
@@ -16,7 +17,12 @@ import { renderDocsDocument } from "./server/docs-page.js";
 import { EffectUiAssets } from "./server/document.js";
 import { handleEdgeApiRequest } from "./server/edge-api.js";
 import { renderPlanDocument } from "./server/plan-page.js";
+import { planProps } from "./server/plan-summary.js";
 import { securityHeaders } from "./server/security.js";
+import {
+  isSafePublicAuditUrl,
+  runLiveUrlAudit,
+} from "./server/url-audit.js";
 
 export const prerenderPaths = ["/", "/app", "/docs"];
 
@@ -178,7 +184,39 @@ const respond = Effect.fn("website.respond")(function* respond(
   }
 
   if (pathname === "/") {
-    const html = yield* renderPlanDocument(effectUiAssets["plan-effect-ui"]);
+    const auditParam = searchParams.get("audit");
+    let props: PlanPropsValue = planProps;
+
+    if (auditParam !== null && auditParam.length > 0) {
+      const safeUrl = isSafePublicAuditUrl(auditParam);
+
+      if (safeUrl === null) {
+        props = {
+          ...planProps,
+          auditError: "Enter a public http or https URL.",
+        };
+      } else {
+        const report = yield* runLiveUrlAudit(safeUrl);
+
+        if (report === null) {
+          props = {
+            ...planProps,
+            auditError: "Could not read that public page.",
+          };
+        } else {
+          props = {
+            ...planProps,
+            auditProposals: report.proposals,
+            auditUrl: report.url,
+          };
+        }
+      }
+    }
+
+    const html = yield* renderPlanDocument(
+      effectUiAssets["plan-effect-ui"],
+      props
+    );
 
     return new Response(request.method === "HEAD" ? null : html, {
       headers: {

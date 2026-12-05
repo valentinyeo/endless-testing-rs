@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html";
 import { Message } from "../../client/plan/message.js";
 import type {
   BillingValue,
+  PlanAuditProposalValue,
   PlanModel,
   PlanPropsValue,
 } from "../../client/plan/model.js";
@@ -68,7 +69,74 @@ const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
         .children(planCopy.ctaLabel)
     );
 
+const auditForm = (h: PlanHtml, props: PlanPropsValue) =>
+  h.form
+    .attrs({ action: "/", class: "grid gap-tight", method: "get" })
+    .children(
+      h.label
+        .attrs({ class: "text-sm font-medium", for: "audit-url" })
+        .children("Try a 60-second live audit"),
+      h.input
+        .attr("value", props.auditUrl ?? "")
+        .attrs({
+          class: planStyles.input,
+          id: "audit-url",
+          name: "audit",
+          placeholder: "https://valentinyeo.com",
+          type: "url",
+        }),
+      h.button
+        .attrs({ class: planStyles.cta, type: "submit" })
+        .children("Preview 2 safe tests")
+    );
+
+const auditProposalItem = (h: PlanHtml, proposal: PlanAuditProposalValue) =>
+  h.li.class("grid gap-tight").children(
+    h.p
+      .class(planStyles.note)
+      .children(`${proposal.element} (${proposal.selector})`),
+    h.p
+      .class(planStyles.note)
+      .children(`${proposal.originalCopy} -> ${proposal.variantCopy}`),
+    h.p.class(planStyles.note).children(proposal.rationale),
+    h.pre.class(planStyles.diff).children(proposal.bakeDiff)
+  );
+
+const auditErrorNote = (h: PlanHtml, props: PlanPropsValue) => {
+  if (props.auditError === undefined) {
+    return null;
+  }
+
+  return h.p.class(planStyles.note).children(props.auditError);
+};
+
+const auditProposalList = (h: PlanHtml, props: PlanPropsValue) => {
+  const proposals = props.auditProposals;
+
+  if (proposals === undefined || proposals.length === 0) {
+    return null;
+  }
+
+  return h.ul
+    .class(planStyles.list)
+    .children(...proposals.map((proposal) => auditProposalItem(h, proposal)));
+};
+
+const audit = (h: PlanHtml, props: PlanPropsValue) =>
+  h.section
+    .attrs({ "aria-label": "Live URL audit", class: planStyles.card })
+    .children(
+      auditForm(h, props),
+      auditErrorNote(h, props),
+      auditProposalList(h, props)
+    );
+
 export const view = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
   h.main
     .class(planStyles.page)
-    .children(nav(h), heading(h, props), pricing(h, props, model));
+    .children(
+      nav(h),
+      heading(h, props),
+      pricing(h, props, model),
+      audit(h, props)
+    );

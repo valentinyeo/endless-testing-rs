@@ -16,7 +16,7 @@ import type {
 } from "../client/dashboard/model.js";
 import { dashboardProps } from "./dashboard-page.js";
 import { defaultEdgeApiDeps } from "./edge-api.js";
-import type { EdgeApiDeps } from "./edge-api.js";
+import type { BakeDiffExport, EdgeApiDeps } from "./edge-api.js";
 
 export interface CloudflareD1Result {
   readonly results?: readonly object[];
@@ -697,51 +697,6 @@ const persistEventToD1 = Effect.fn("cloudflareEnv.persistEventToD1")(
   }
 );
 
-export const createCloudflareEdgeApiDeps = (
-  env: CloudflareWorkerEnv | null,
-  baseDeps: EdgeApiDeps = defaultEdgeApiDeps
-): EdgeApiDeps => {
-  const db = env?.DB;
-
-  if (env === null || db === undefined) {
-    return baseDeps;
-  }
-
-  return {
-    getSnapshot: (canonicalUrl) =>
-      Effect.gen(function* resolveSnapshot() {
-        if (env.ALLOCATION_CANDIDATES_KV !== undefined) {
-          const cached = yield* readCachedSnapshot(
-            env.ALLOCATION_CANDIDATES_KV,
-            canonicalUrl
-          );
-
-          if (cached !== null) {
-            return cached;
-          }
-        }
-
-        return yield* loadSnapshotFromD1(db, canonicalUrl);
-      }).pipe(
-        Effect.catchTag("CloudflareBindingError", (failure) =>
-          Effect.logWarning(
-            `Cloudflare snapshot read failed (${failure.operation})`
-          ).pipe(Effect.as(null))
-        )
-      ),
-    nowIso: baseDeps.nowIso,
-    recordEvent: (event) =>
-      persistEventToD1(env, event).pipe(
-        Effect.catchTag("CloudflareBindingError", (failure) =>
-          Effect.logWarning(
-            `Cloudflare event write failed (${failure.operation})`
-          )
-        )
-      ),
-    sdkBody: baseDeps.sdkBody,
-  };
-};
-
 const conversionRatePct = (impressions: number, conversions: number): number =>
   impressions > 0 ? Math.round((conversions / impressions) * 1000) / 10 : 0;
 
@@ -1394,4 +1349,108 @@ export const loadLiveDashboardProps = (
     ),
     Effect.map((props) => attachNotice(props, noticeText))
   );
+};
+
+export const loadBakeDiff = (
+  env: CloudflareWorkerEnv | null,
+  testId: string
+): Effect.Effect<BakeDiffExport | null> => {
+  const db = env?.DB;
+
+  if (env === null || db === undefined || testId.trim().length === 0) {
+    return Effect.succeed(null);
+  }
+
+  return Effect.gen(function* loadBakeDiffEffect() {
+    const testRows = yield* queryTests(
+      db
+        .prepare(
+          "SELECT t.id, t.name, t.status, t.meta, r.url FROM tests t JOIN test_runs r ON t.run_id = r.id WHERE t.id = ?"
+        )
+        .bind(testId),
+      "d1.bakeDiffTest"
+    );
+
+    const [testRow] = testRows;
+
+    if (testRow === undefined) {
+      return null;
+    }
+
+    const variants = yield* queryVariants(
+      db
+        .prepare(
+          "SELECT id, name, key, is_control, css, js, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
+        )
+        .bind(testRow.id),
+      "d1.bakeDiffVariants"
+    );
+
+    const summary = buildExperimentSummary(testRow, variants);
+
+    if (summary === null) {
+      return null;
+    }
+
+    return {
+      bakeDiff: summary.bakeDiff,
+      confidencePct: summary.confidencePct,
+      originalCopy: summary.originalCopy,
+      testId: summary.id,
+      title: summary.title,
+      variantCopy: summary.variantCopy,
+    };
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare bake diff read failed (${failure.operation})`
+      ).pipe(Effect.as(null))
+    )
+  );
+};
+
+export const createCloudflareEdgeApiDeps = (
+  env: CloudflareWorkerEnv | null,
+  baseDeps: EdgeApiDeps = defaultEdgeApiDeps
+): EdgeApiDeps => {
+  const db = env?.DB;
+
+  if (env === null || db === undefined) {
+    return baseDeps;
+  }
+
+  return {
+    getBakeDiff: (testId) => loadBakeDiff(env, testId),
+    getSnapshot: (canonicalUrl) =>
+      Effect.gen(function* resolveSnapshot() {
+        if (env.ALLOCATION_CANDIDATES_KV !== undefined) {
+          const cached = yield* readCachedSnapshot(
+            env.ALLOCATION_CANDIDATES_KV,
+            canonicalUrl
+          );
+
+          if (cached !== null) {
+            return cached;
+          }
+        }
+
+        return yield* loadSnapshotFromD1(db, canonicalUrl);
+      }).pipe(
+        Effect.catchTag("CloudflareBindingError", (failure) =>
+          Effect.logWarning(
+            `Cloudflare snapshot read failed (${failure.operation})`
+          ).pipe(Effect.as(null))
+        )
+      ),
+    nowIso: baseDeps.nowIso,
+    recordEvent: (event) =>
+      persistEventToD1(env, event).pipe(
+        Effect.catchTag("CloudflareBindingError", (failure) =>
+          Effect.logWarning(
+            `Cloudflare event write failed (${failure.operation})`
+          )
+        )
+      ),
+    sdkBody: baseDeps.sdkBody,
+  };
 };

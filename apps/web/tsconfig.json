@@ -130,6 +130,21 @@
             "options": {
               "allowedUnstableApis": ["@effect/vitest#it"]
             }
+          },
+          {
+            "include": ["test/url-audit.test.ts"],
+            "options": {
+              "allowedUnstableApis": ["@effect/vitest#it"]
+            }
+          },
+          {
+            "include": ["src/server/url-audit.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/http/FetchHttpClient",
+                "effect/http/HttpClient"
+              ]
+            }
           }
         ]
       }

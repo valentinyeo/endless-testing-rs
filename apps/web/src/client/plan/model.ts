@@ -6,10 +6,24 @@ export const Billing = Schema.Literals(["annual", "monthly"]);
 
 export type BillingValue = typeof Billing.Type;
 
+export const PlanAuditProposal = Schema.Struct({
+  bakeDiff: Schema.String,
+  element: Schema.String,
+  originalCopy: Schema.String,
+  rationale: Schema.String,
+  selector: Schema.String,
+  variantCopy: Schema.String,
+});
+
+export type PlanAuditProposalValue = typeof PlanAuditProposal.Type;
+
 export const PlanProps = Schema.Struct({
   annualBilledUsd: Schema.Int,
   annualMonthlyUsd: Schema.Int,
   annualSavingsUsd: Schema.Int,
+  auditError: Schema.optionalKey(Schema.String),
+  auditProposals: Schema.optionalKey(Schema.Array(PlanAuditProposal)),
+  auditUrl: Schema.optionalKey(Schema.String),
   dashboardUrl: Schema.String,
   monthlyUsd: Schema.Int,
   name: Schema.String,

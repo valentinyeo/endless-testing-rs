@@ -12,8 +12,23 @@ import { DateTime, Effect } from "effect";
 
 import { EDGE_SDK_BODY } from "./edge-sdk.js";
 import { securityHeaders } from "./security.js";
+import { isSafePublicAuditUrl, runLiveUrlAudit } from "./url-audit.js";
+import type { UrlAuditReport } from "./url-audit.js";
+
+export interface BakeDiffExport {
+  readonly bakeDiff: string;
+  readonly confidencePct: number;
+  readonly originalCopy: string;
+  readonly testId: string;
+  readonly title: string;
+  readonly variantCopy: string;
+}
 
 export interface EdgeApiDeps {
+  readonly auditUrl?: (rawUrl: string) => Effect.Effect<UrlAuditReport | null>;
+  readonly getBakeDiff?: (
+    testId: string
+  ) => Effect.Effect<BakeDiffExport | null>;
   readonly getSnapshot: (
     canonicalUrl: string
   ) => Effect.Effect<AllocationCandidateSnapshot | null>;
@@ -23,6 +38,7 @@ export interface EdgeApiDeps {
 }
 
 export const defaultEdgeApiDeps: EdgeApiDeps = {
+  auditUrl: (rawUrl) => runLiveUrlAudit(rawUrl),
   getSnapshot: () => Effect.succeed(null),
   nowIso: () => DateTime.now.pipe(Effect.map(DateTime.formatIso)),
   recordEvent: () => Effect.void,
@@ -132,6 +148,70 @@ const eventResponse = Effect.fn("edgeApi.event")(function* eventResponse(
   return jsonText(JSON.stringify({ ok: true }), 200);
 });
 
+const runAudit = (
+  deps: EdgeApiDeps,
+  safeUrl: string
+): Effect.Effect<UrlAuditReport | null> => {
+  const audit = deps.auditUrl;
+
+  if (audit === undefined) {
+    return runLiveUrlAudit(safeUrl);
+  }
+
+  return audit(safeUrl);
+};
+
+const auditResponse = Effect.fn("edgeApi.audit")(function* auditResponse(
+  request: Request,
+  deps: EdgeApiDeps
+) {
+  const { searchParams } = new URL(request.url);
+  const rawUrl = searchParams.get("url");
+
+  if (rawUrl === null || rawUrl.length === 0) {
+    return errorResponse("url required", 400);
+  }
+
+  const safeUrl = isSafePublicAuditUrl(rawUrl);
+
+  if (safeUrl === null) {
+    return errorResponse("invalid or private url", 400);
+  }
+
+  const report = yield* runAudit(deps, safeUrl);
+
+  if (report === null) {
+    return errorResponse("fetch failed", 502);
+  }
+
+  return jsonText(JSON.stringify({ ok: true, ...report }), 200);
+});
+
+const bakeDiffResponse = Effect.fn("edgeApi.bakeDiff")(
+  function* bakeDiffResponse(request: Request, deps: EdgeApiDeps) {
+    const { searchParams } = new URL(request.url);
+    const testId = searchParams.get("testId");
+
+    if (testId === null || testId.length === 0) {
+      return errorResponse("testId required", 400);
+    }
+
+    const load = deps.getBakeDiff;
+
+    if (load === undefined) {
+      return errorResponse("test not found", 404);
+    }
+
+    const diff = yield* load(testId);
+
+    if (diff === null) {
+      return errorResponse("test not found", 404);
+    }
+
+    return jsonText(JSON.stringify({ ok: true, ...diff }), 200);
+  }
+);
+
 export const handleEdgeApiRequest = Effect.fn("edgeApi.handle")(
   function* handleEdgeApiRequest(
     request: Request,
@@ -180,6 +260,14 @@ export const handleEdgeApiRequest = Effect.fn("edgeApi.handle")(
       pathname === "/api/tests/by-url-allocations"
     ) {
       return yield* allocationsResponse(request, deps);
+    }
+
+    if (request.method === "GET" && pathname === "/api/audit") {
+      return yield* auditResponse(request, deps);
+    }
+
+    if (request.method === "GET" && pathname === "/api/tests/bake-diff") {
+      return yield* bakeDiffResponse(request, deps);
     }
 
     if (request.method === "POST" && pathname === "/api/events") {
