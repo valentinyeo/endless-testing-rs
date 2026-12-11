@@ -540,13 +540,14 @@ it.effect("promoting a test keeps the best treatment", () =>
   })
 );
 
-it.effect("registering a new site inserts a domain and returns the host", () =>
+it.effect("registering a new site records its owner and returns the host", () =>
   Effect.gen(function* registerSite() {
     const mocked = mockEnvironment();
 
     const hostname = yield* registerSiteDomain(
       mocked.env,
-      "https://new.example/"
+      "https://new.example/",
+      "user-owner"
     );
 
     const insert = mocked.statements.find((statement) =>
@@ -558,6 +559,7 @@ it.effect("registering a new site inserts a domain and returns the host", () =>
       expect.any(String),
       "https://new.example/",
       "new.example",
+      "user-owner",
       expect.any(Number),
       expect.any(Number),
     ]);

@@ -1,8 +1,10 @@
-import { Cause, Effect, Schema } from "effect";
+import { Cause, Effect, Match, Schema } from "effect";
 import effectUiAssetManifest from "virtual:effect-ui-assets";
 
 import type { PlanPropsValue } from "./client/plan/model.js";
 import {
+  canManageSite,
+  canManageTest,
   createCloudflareEdgeApiDeps,
   loadLiveDashboardProps,
   promoteExperimentWinner,
@@ -11,7 +13,24 @@ import {
   setDomainPaused,
   stopExperiment,
 } from "./server/cloudflare-env.js";
-import type { CloudflareWorkerEnv } from "./server/cloudflare-env.js";
+import type {
+  CloudflareWorkerEnv,
+  DashboardViewer,
+} from "./server/cloudflare-env.js";
+import {
+  buildSessionCookie,
+  clearSessionCookie,
+  isAuthEnforced,
+  renderLoginDocument,
+  requestLoginCode,
+  resolveSession,
+  revokeSession,
+  verifyLoginCode,
+} from "./server/dashboard-auth.js";
+import type {
+  AuthenticatedSession,
+  LoginDocumentOptions,
+} from "./server/dashboard-auth.js";
 import { renderDashboardDocument } from "./server/dashboard-page.js";
 import { renderDocsDocument } from "./server/docs-page.js";
 import { EffectUiAssets } from "./server/document.js";
@@ -35,6 +54,8 @@ const effectUiAssets = Schema.decodeUnknownSync(
     "plan-effect-ui": EffectUiAssets,
   })
 )(effectUiAssetManifest);
+
+const AUTH_REQUIRED_BODY = JSON.stringify({ error: "authentication required" });
 
 const textResponse = (body: string, status: number) =>
   new Response(body, {
@@ -61,6 +82,119 @@ const isSameOrigin = (request: Request, url: URL): boolean => {
 
   return new URL(referer).origin === url.origin;
 };
+
+const jsonResponse = (body: string, status: number) =>
+  new Response(body, {
+    headers: {
+      ...securityHeaders,
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json; charset=utf-8",
+    },
+    status,
+  });
+
+const loginResponse = (options: LoginDocumentOptions, status: number) =>
+  new Response(renderLoginDocument(effectUiAssets["plan-effect-ui"], options), {
+    headers: {
+      ...securityHeaders,
+      "Cache-Control": "no-store",
+      "Content-Type": "text/html; charset=utf-8",
+    },
+    status,
+  });
+
+const redirectWithCookie = (location: string, cookie: string) =>
+  new Response(null, {
+    headers: {
+      ...securityHeaders,
+      "Cache-Control": "no-store",
+      Location: location,
+      "Set-Cookie": cookie,
+    },
+    status: 303,
+  });
+
+const redirectToLogin = () =>
+  new Response(null, {
+    headers: {
+      ...securityHeaders,
+      "Cache-Control": "no-store",
+      Location: "/login",
+    },
+    status: 302,
+  });
+
+const canRunAction = (
+  env: CloudflareWorkerEnv | null,
+  pathname: string,
+  body: URLSearchParams,
+  session: AuthenticatedSession
+): Effect.Effect<boolean> => {
+  const site = body.get("site") ?? "";
+  const testId = body.get("testId") ?? "";
+
+  return Match.value(pathname).pipe(
+    Match.when("/app/actions/pause", () => canManageSite(env, site, session)),
+    Match.when("/app/actions/stop", () => canManageTest(env, testId, session)),
+    Match.when("/app/actions/promote", () =>
+      canManageTest(env, testId, session)
+    ),
+    Match.orElse(() => Effect.succeed(true))
+  );
+};
+
+const authResponse = Effect.fn("website.auth")(function* authResponse(
+  request: Request,
+  env: CloudflareWorkerEnv | null,
+  url: URL,
+  pathname: string
+) {
+  const isRead = request.method === "GET" || request.method === "HEAD";
+
+  if (pathname === "/login" && isRead) {
+    return loginResponse({}, 200);
+  }
+
+  if (request.method !== "POST" || !pathname.startsWith("/auth/")) {
+    return null;
+  }
+
+  if (!isSameOrigin(request, url)) {
+    return textResponse("Forbidden", 403);
+  }
+
+  if (pathname === "/auth/logout") {
+    yield* revokeSession(request, env);
+
+    return redirectWithCookie("/login", clearSessionCookie());
+  }
+
+  const body = new URLSearchParams(yield* Effect.promise(() => request.text()));
+
+  const email = body.get("email") ?? "";
+
+  if (pathname === "/auth/request-code") {
+    const result = yield* requestLoginCode(env, email);
+
+    if (!result.delivered) {
+      return loginResponse({ email, error: result.message }, 400);
+    }
+
+    return loginResponse({ email, notice: result.message, step: "code" }, 200);
+  }
+
+  if (pathname === "/auth/verify-code") {
+    const session = yield* verifyLoginCode(env, email, body.get("code") ?? "");
+
+    if (session === null) {
+      return loginResponse({ email, error: "Invalid or expired code." }, 401);
+    }
+
+    return redirectWithCookie("/app", buildSessionCookie(session.token));
+  }
+
+  return textResponse("Not found", 404);
+});
 
 const redirectToApp = (site: string, notice: string) => {
   const params = new URLSearchParams();
@@ -100,7 +234,22 @@ const actionResponse = Effect.fn("website.action")(function* actionResponse(
     return textResponse("Forbidden", 403);
   }
 
+  const enforced = isAuthEnforced(env);
+  const session = enforced ? yield* resolveSession(request, env) : null;
+
+  if (enforced && session === null) {
+    return jsonResponse(AUTH_REQUIRED_BODY, 401);
+  }
+
   const body = new URLSearchParams(yield* Effect.promise(() => request.text()));
+
+  if (session !== null) {
+    const allowed = yield* canRunAction(env, pathname, body, session);
+
+    if (!allowed) {
+      return textResponse("Forbidden", 403);
+    }
+  }
 
   const site = body.get("site") ?? "";
 
@@ -142,7 +291,8 @@ const actionResponse = Effect.fn("website.action")(function* actionResponse(
 
   if (pathname === "/app/actions/site") {
     const rawSite = body.get("site-url") ?? site;
-    const hostname = yield* registerSiteDomain(env, rawSite);
+    const ownerId = session?.userId ?? null;
+    const hostname = yield* registerSiteDomain(env, rawSite, ownerId);
 
     if (hostname === null) {
       return redirectToApp(site, "");
@@ -172,6 +322,12 @@ const respond = Effect.fn("website.respond")(function* respond(
 
   if (apiResponse !== null) {
     return apiResponse;
+  }
+
+  const auth = yield* authResponse(request, env, url, pathname);
+
+  if (auth !== null) {
+    return auth;
   }
 
   const action = yield* actionResponse(request, env, url, pathname);
@@ -232,10 +388,23 @@ const respond = Effect.fn("website.respond")(function* respond(
   }
 
   if (isDashboardRoute) {
+    let viewer: DashboardViewer | null = null;
+
+    if (isAuthEnforced(env)) {
+      const session = yield* resolveSession(request, env);
+
+      if (session === null) {
+        return redirectToLogin();
+      }
+
+      viewer = { isAdmin: session.isAdmin, userId: session.userId };
+    }
+
     const liveProps = yield* loadLiveDashboardProps(
       env,
       searchParams.get("site"),
-      searchParams.get("notice")
+      searchParams.get("notice"),
+      viewer
     );
 
     const html = yield* renderDashboardDocument(
@@ -246,7 +415,7 @@ const respond = Effect.fn("website.respond")(function* respond(
     return new Response(request.method === "HEAD" ? null : html, {
       headers: {
         ...securityHeaders,
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-store",
         "Content-Type": "text/html; charset=utf-8",
       },
       status: 200,

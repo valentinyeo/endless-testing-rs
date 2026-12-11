@@ -57,7 +57,15 @@ export interface CloudflareAnalyticsEngine {
 export interface CloudflareWorkerEnv {
   readonly AB_EVENTS_WAE?: CloudflareAnalyticsEngine;
   readonly ALLOCATION_CANDIDATES_KV?: CloudflareKvNamespace;
+  readonly ADMIN_EMAILS?: string;
+  readonly BETTER_AUTH_SECRET?: string;
   readonly DB?: CloudflareD1Database;
+  readonly RESEND_API_KEY?: string;
+}
+
+export interface DashboardViewer {
+  readonly isAdmin: boolean;
+  readonly userId: string;
 }
 
 class CloudflareBindingError extends Data.TaggedError(
@@ -73,6 +81,11 @@ const DomainRowSchema = Schema.Struct({
   id: Schema.String,
   kill_switch_active: FlagSchema,
   name: Schema.NullOr(Schema.String),
+  owner_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+const OwnerRowSchema = Schema.Struct({
+  owner_id: Schema.NullOr(Schema.String),
 });
 
 const TestRunRowSchema = Schema.Struct({
@@ -116,6 +129,8 @@ type TestRow = typeof TestRowSchema.Type;
 type VariantRow = typeof VariantRowSchema.Type;
 
 type CountRow = typeof CountRowSchema.Type;
+
+type OwnerRow = typeof OwnerRowSchema.Type;
 
 const VariantChangeStrictSchema = Schema.Struct({
   applyTiming: Schema.Literals([
@@ -235,6 +250,12 @@ const MAX_RECENT_TESTS = 8;
 const DEFAULT_SNIPPET_HOST = "appbe.endlesstesting.ai";
 
 const PREFERRED_SITE_HOST = "valentinyeo.com";
+
+const DOMAINS_QUERY =
+  "SELECT id, host, name, kill_switch_active, owner_id FROM domains";
+
+const TEST_OWNER_QUERY =
+  "SELECT d.owner_id FROM domains d JOIN test_runs r ON r.domain_id = d.id JOIN tests t ON t.run_id = r.id WHERE t.id = ? LIMIT 1";
 
 const readAll = (
   statement: CloudflareD1PreparedStatement,
@@ -541,7 +562,7 @@ const loadSnapshotFromD1 = Effect.fn("cloudflareEnv.loadSnapshotFromD1")(
     const targetHost = extractHostname(canonicalUrl);
 
     const domains = yield* queryDomains(
-      db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
+      db.prepare(DOMAINS_QUERY),
       "d1.domains"
     );
 
@@ -876,6 +897,27 @@ const pickDashboardDomain = (
   );
 };
 
+export const isOwnerOrAdmin = (
+  domainOwnerId: string | null | undefined,
+  userId: string,
+  isAdmin: boolean
+): boolean =>
+  isAdmin ||
+  (domainOwnerId !== null &&
+    domainOwnerId !== undefined &&
+    domainOwnerId === userId);
+
+const visibleDomains = (
+  domains: readonly DomainRow[],
+  viewer: DashboardViewer | null
+): readonly DomainRow[] => {
+  if (viewer === null || viewer.isAdmin) {
+    return domains;
+  }
+
+  return domains.filter((domain) => domain.owner_id === viewer.userId);
+};
+
 const deriveDashboardStatus = (
   killSwitchActive: boolean,
   experiments: readonly ExperimentSummaryValue[]
@@ -898,12 +940,15 @@ const deriveDashboardStatus = (
 const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
   function* loadDashboardFromD1(
     db: CloudflareD1Database,
-    requestedSite: string | null
+    requestedSite: string | null,
+    viewer: DashboardViewer | null
   ) {
-    const domains = yield* queryDomains(
-      db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
+    const allDomains = yield* queryDomains(
+      db.prepare(DOMAINS_QUERY),
       "d1.dashboardDomains"
     );
+
+    const domains = visibleDomains(allDomains, viewer);
 
     const domain = pickDashboardDomain(domains, requestedSite);
 
@@ -1028,7 +1073,7 @@ export const setDomainPaused = (
     const targetHost = extractHostname(siteHost);
 
     const domains = yield* queryDomains(
-      db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
+      db.prepare(DOMAINS_QUERY),
       "d1.pauseDomains"
     );
 
@@ -1165,7 +1210,8 @@ export const promoteExperimentWinner = (
 
 export const registerSiteDomain = (
   env: CloudflareWorkerEnv | null,
-  rawUrl: string
+  rawUrl: string,
+  ownerId: string | null = null
 ): Effect.Effect<string | null> =>
   Effect.gen(function* registerSiteDomainEffect() {
     const hostname = extractHostname(rawUrl);
@@ -1181,7 +1227,7 @@ export const registerSiteDomain = (
     }
 
     const domains = yield* queryDomains(
-      db.prepare("SELECT id, host, name, kill_switch_active FROM domains"),
+      db.prepare(DOMAINS_QUERY),
       "d1.registerDomains"
     );
 
@@ -1200,9 +1246,9 @@ export const registerSiteDomain = (
     yield* executeRun(
       db
         .prepare(
-          "INSERT INTO domains (id, host, name, kill_switch_active, next_run_seq, created_at, updated_at) VALUES (?, ?, ?, 0, 1, ?, ?)"
+          "INSERT INTO domains (id, host, name, owner_id, kill_switch_active, next_run_seq, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 1, ?, ?)"
         )
-        .bind(id, `https://${hostname}/`, hostname, nowMs, nowMs),
+        .bind(id, `https://${hostname}/`, hostname, ownerId, nowMs, nowMs),
       "d1.registerDomain"
     );
 
@@ -1212,6 +1258,89 @@ export const registerSiteDomain = (
       Effect.logWarning(
         `Cloudflare register write failed (${failure.operation})`
       ).pipe(Effect.as(null))
+    )
+  );
+
+export const canManageSite = (
+  env: CloudflareWorkerEnv | null,
+  siteHost: string,
+  viewer: DashboardViewer
+): Effect.Effect<boolean> =>
+  Effect.gen(function* canManageSiteEffect() {
+    if (viewer.isAdmin) {
+      return true;
+    }
+
+    const db = env?.DB;
+
+    if (db === undefined) {
+      return false;
+    }
+
+    const targetHost = extractHostname(siteHost);
+
+    const domains = yield* queryDomains(
+      db.prepare(DOMAINS_QUERY),
+      "d1.ownerDomains"
+    );
+
+    const domain = domains.find(
+      (candidate) => extractHostname(candidate.host) === targetHost
+    );
+
+    return isOwnerOrAdmin(domain?.owner_id, viewer.userId, false);
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare owner read failed (${failure.operation})`
+      ).pipe(Effect.as(false))
+    )
+  );
+
+const queryOwner = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<OwnerRow | null, CloudflareBindingError> =>
+  readFirst(statement, operation).pipe(
+    Effect.flatMap((raw) => {
+      if (raw === null) {
+        return Effect.succeed(null);
+      }
+
+      return Schema.decodeUnknownEffect(OwnerRowSchema)(raw).pipe(
+        Effect.tapError(Effect.logError),
+        Effect.mapError(() => new CloudflareBindingError({ operation }))
+      );
+    })
+  );
+
+export const canManageTest = (
+  env: CloudflareWorkerEnv | null,
+  testId: string,
+  viewer: DashboardViewer
+): Effect.Effect<boolean> =>
+  Effect.gen(function* canManageTestEffect() {
+    if (viewer.isAdmin) {
+      return true;
+    }
+
+    const db = env?.DB;
+
+    if (db === undefined || testId.trim().length === 0) {
+      return false;
+    }
+
+    const row = yield* queryOwner(
+      db.prepare(TEST_OWNER_QUERY).bind(testId),
+      "d1.testOwner"
+    );
+
+    return isOwnerOrAdmin(row?.owner_id, viewer.userId, false);
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare test owner read failed (${failure.operation})`
+      ).pipe(Effect.as(false))
     )
   );
 
@@ -1332,7 +1461,8 @@ const attachNotice = (
 export const loadLiveDashboardProps = (
   env: CloudflareWorkerEnv | null,
   requestedSite: string | null,
-  notice: string | null = null
+  notice: string | null = null,
+  viewer: DashboardViewer | null = null
 ): Effect.Effect<DashboardPropsValue> => {
   const db = env?.DB;
   const noticeText = noticeCopy(notice);
@@ -1341,7 +1471,7 @@ export const loadLiveDashboardProps = (
     return Effect.succeed(attachNotice(dashboardProps, noticeText));
   }
 
-  return loadDashboardFromD1(db, requestedSite).pipe(
+  return loadDashboardFromD1(db, requestedSite, viewer).pipe(
     Effect.catchTag("CloudflareBindingError", (failure) =>
       Effect.logWarning(
         `Cloudflare dashboard read failed (${failure.operation})`

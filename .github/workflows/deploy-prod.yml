@@ -91,8 +91,6 @@ jobs:
           for url in \
             "https://endlesstesting.ai/" \
             "https://endlesstesting.ai/?audit=https://valentinyeo.com/" \
-            "https://dash.endlesstesting.ai/" \
-            "https://admin.endlesstesting.ai/" \
             "https://docs.endlesstesting.ai/" \
             "https://api.endlesstesting.ai/api/health" \
             "https://appbe.endlesstesting.ai/api/health" \
@@ -108,8 +106,26 @@ jobs:
           SDK_BYTES="$(curl -fsS "https://appbe.endlesstesting.ai/api/sdk.js" | wc -c)"
           echo "LIVE_SDK_BYTES=${SDK_BYTES}"
           test "$SDK_BYTES" -lt 3000
-          curl -fsS "https://dash.endlesstesting.ai/?site=valentinyeo.com" -o /tmp/dash.out
-          grep -q "valentinyeo.com" /tmp/dash.out
+          for url in \
+            "https://dash.endlesstesting.ai/" \
+            "https://admin.endlesstesting.ai/" \
+            "https://dash.endlesstesting.ai/app"; do
+            RESULT="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$url")"
+            echo "GET ${url} without session -> ${RESULT}"
+            test "${RESULT%% *}" = "302"
+            case "${RESULT#* }" in
+              */login) ;;
+              *) echo "Expected a redirect to /login"; exit 1 ;;
+            esac
+          done
+          CODE="$(curl -sS -o /tmp/login.out -w '%{http_code}' "https://dash.endlesstesting.ai/login")"
+          echo "GET https://dash.endlesstesting.ai/login -> HTTP ${CODE}"
+          test "$CODE" = "200"
+          grep -q "Sign in" /tmp/login.out
+          CODE="$(curl -sS -o /tmp/pause.out -w '%{http_code}' -X POST --data 'site=smoke.invalid&paused=false' "https://dash.endlesstesting.ai/app/actions/pause")"
+          echo "POST https://dash.endlesstesting.ai/app/actions/pause without session -> HTTP ${CODE}"
+          test "$CODE" = "401"
+          grep -q "authentication required" /tmp/pause.out
           curl -fsS "https://docs.endlesstesting.ai/" -o /tmp/docs.out
           grep -qi "Endless Testing" /tmp/docs.out
           echo "PRODUCTION_CUTOVER_VERIFIED_OK"

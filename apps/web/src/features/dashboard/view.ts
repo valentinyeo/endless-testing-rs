@@ -138,7 +138,14 @@ const rail = (
           .children("Pricing"),
         h.a
           .attrs({ class: dashboardStyles.railLink, href: "/docs" })
-          .children("Docs")
+          .children("Docs"),
+        h.form
+          .attrs({ action: "/auth/logout", method: "post" })
+          .children(
+            h.button
+              .attrs({ class: dashboardStyles.railLink, type: "submit" })
+              .children("Sign out")
+          )
       )
   );
 

@@ -151,6 +151,22 @@
                 "effect/http/HttpClient"
               ]
             }
+          },
+          {
+            "include": ["test/dashboard-auth.test.ts"],
+            "options": {
+              "allowedUnstableApis": ["@effect/vitest#it"]
+            }
+          },
+          {
+            "include": ["src/server/dashboard-auth.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/http/FetchHttpClient",
+                "effect/http/HttpClient",
+                "effect/http/HttpClientRequest"
+              ]
+            }
           }
         ]
       }
