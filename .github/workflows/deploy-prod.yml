@@ -103,10 +103,13 @@ jobs:
             echo "GET ${url} -> HTTP ${CODE} ($(wc -c < /tmp/prod.out) bytes)"
             test "$CODE" = "200"
           done
-          curl -fsSI "https://api.endlesstesting.ai/api/sdk.js" | head -n 3
+          curl -fsSI "https://api.endlesstesting.ai/api/sdk.js" -o /tmp/sdk-head.out
+          head -n 3 /tmp/sdk-head.out
           SDK_BYTES="$(curl -fsS "https://appbe.endlesstesting.ai/api/sdk.js" | wc -c)"
           echo "LIVE_SDK_BYTES=${SDK_BYTES}"
           test "$SDK_BYTES" -lt 3000
-          curl -fsS "https://dash.endlesstesting.ai/?site=valentinyeo.com" | grep -q "valentinyeo.com"
-          curl -fsS "https://docs.endlesstesting.ai/" | grep -qi "Endless Testing"
+          curl -fsS "https://dash.endlesstesting.ai/?site=valentinyeo.com" -o /tmp/dash.out
+          grep -q "valentinyeo.com" /tmp/dash.out
+          curl -fsS "https://docs.endlesstesting.ai/" -o /tmp/docs.out
+          grep -qi "Endless Testing" /tmp/docs.out
           echo "PRODUCTION_CUTOVER_VERIFIED_OK"
