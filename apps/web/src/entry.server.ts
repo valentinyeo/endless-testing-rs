@@ -220,6 +220,67 @@ const redirectToApp = (site: string, notice: string) => {
   });
 };
 
+const runDashboardAction = Effect.fn("website.runDashboardAction")(
+  function* runDashboardAction(
+    env: CloudflareWorkerEnv | null,
+    pathname: string,
+    body: URLSearchParams,
+    session: AuthenticatedSession | null
+  ) {
+    const site = body.get("site") ?? "";
+
+    if (pathname === "/app/actions/pause") {
+      const paused = body.get("paused") === "true";
+      const updated = yield* setDomainPaused(env, site, paused);
+      let notice = "";
+
+      if (updated) {
+        notice = paused ? "paused" : "resumed";
+      }
+
+      return redirectToApp(site, notice);
+    }
+
+    if (pathname === "/app/actions/stop") {
+      const testId = body.get("testId") ?? "";
+      const stopped = yield* stopExperiment(env, testId, site);
+      let notice = "";
+
+      if (stopped) {
+        notice = "stopped";
+      }
+
+      return redirectToApp(site, notice);
+    }
+
+    if (pathname === "/app/actions/promote") {
+      const testId = body.get("testId") ?? "";
+      const promoted = yield* promoteExperimentWinner(env, testId, site);
+      let notice = "";
+
+      if (promoted) {
+        notice = "promoted";
+      }
+
+      return redirectToApp(site, notice);
+    }
+
+    if (pathname === "/app/actions/site") {
+      const rawSite = body.get("site-url") ?? site;
+      const ownerId = session?.userId ?? null;
+      const hostname = yield* registerSiteDomain(env, rawSite, ownerId);
+
+      if (hostname === null) {
+        return redirectToApp(site, "");
+      }
+
+      return redirectToApp(hostname, "added");
+    }
+
+    return textResponse("Not found", 404);
+  }
+);
+
 const actionResponse = Effect.fn("website.action")(function* actionResponse(
   request: Request,
   env: CloudflareWorkerEnv | null,
@@ -251,57 +312,7 @@ const actionResponse = Effect.fn("website.action")(function* actionResponse(
     }
   }
 
-  const site = body.get("site") ?? "";
-
-  if (pathname === "/app/actions/pause") {
-    const paused = body.get("paused") === "true";
-    const updated = yield* setDomainPaused(env, site, paused);
-    let notice = "";
-
-    if (updated) {
-      notice = paused ? "paused" : "resumed";
-    }
-
-    return redirectToApp(site, notice);
-  }
-
-  if (pathname === "/app/actions/stop") {
-    const testId = body.get("testId") ?? "";
-    const stopped = yield* stopExperiment(env, testId, site);
-    let notice = "";
-
-    if (stopped) {
-      notice = "stopped";
-    }
-
-    return redirectToApp(site, notice);
-  }
-
-  if (pathname === "/app/actions/promote") {
-    const testId = body.get("testId") ?? "";
-    const promoted = yield* promoteExperimentWinner(env, testId, site);
-    let notice = "";
-
-    if (promoted) {
-      notice = "promoted";
-    }
-
-    return redirectToApp(site, notice);
-  }
-
-  if (pathname === "/app/actions/site") {
-    const rawSite = body.get("site-url") ?? site;
-    const ownerId = session?.userId ?? null;
-    const hostname = yield* registerSiteDomain(env, rawSite, ownerId);
-
-    if (hostname === null) {
-      return redirectToApp(site, "");
-    }
-
-    return redirectToApp(hostname, "added");
-  }
-
-  return textResponse("Not found", 404);
+  return yield* runDashboardAction(env, pathname, body, session);
 });
 
 const respond = Effect.fn("website.respond")(function* respond(

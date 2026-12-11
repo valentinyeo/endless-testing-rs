@@ -330,7 +330,7 @@ it.effect("resolves a sticky allocation for a live domain from d1", () =>
     expect(snapshot?.killSwitchActive).toBe(false);
     expect(snapshot?.url).toBe(CANONICAL_URL);
     expect(mocked.statements.map((statement) => statement.query)).toContain(
-      "SELECT id, host, name, kill_switch_active FROM domains"
+      "SELECT id, host, name, kill_switch_active, owner_id FROM domains"
     );
 
     const rows = allocationsOf(snapshot, "visitor-1");

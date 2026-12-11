@@ -24,7 +24,7 @@ const LOGIN_SENDER = "Endless Testing <login@endlesstesting.ai>";
 
 const LOGIN_CANONICAL_URL = "https://dash.endlesstesting.ai/login";
 
-const SIX_DIGIT_CODE = /^\d{6}$/;
+const SIX_DIGIT_CODE = /^\d{6}$/u;
 
 const SESSION_QUERY =
   "SELECT s.token, s.user_id, s.expires_at, u.email, u.name FROM session s JOIN user u ON s.user_id = u.id WHERE s.token = ? LIMIT 1";
