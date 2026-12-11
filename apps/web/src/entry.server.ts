@@ -16,6 +16,7 @@ import { renderDashboardDocument } from "./server/dashboard-page.js";
 import { renderDocsDocument } from "./server/docs-page.js";
 import { EffectUiAssets } from "./server/document.js";
 import { handleEdgeApiRequest } from "./server/edge-api.js";
+import { resolveRouteKind } from "./server/host-routing.js";
 import { renderPlanDocument } from "./server/plan-page.js";
 import { planProps } from "./server/plan-summary.js";
 import { securityHeaders } from "./server/security.js";
@@ -160,6 +161,12 @@ const respond = Effect.fn("website.respond")(function* respond(
   const url = new URL(request.url);
   const { pathname, searchParams } = url;
 
+  const host = url.hostname.toLowerCase();
+  const routeKind = resolveRouteKind(host, pathname);
+  const isHomeRoute = routeKind === "home";
+  const isDashboardRoute = routeKind === "dashboard";
+  const isDocsRoute = routeKind === "docs";
+
   const edgeDeps = createCloudflareEdgeApiDeps(env);
   const apiResponse = yield* handleEdgeApiRequest(request, edgeDeps);
 
@@ -180,7 +187,7 @@ const respond = Effect.fn("website.respond")(function* respond(
     });
   }
 
-  if (pathname === "/") {
+  if (isHomeRoute) {
     const auditParam = searchParams.get("audit");
     let props: PlanPropsValue = planProps;
 
@@ -224,7 +231,7 @@ const respond = Effect.fn("website.respond")(function* respond(
     });
   }
 
-  if (pathname === "/app") {
+  if (isDashboardRoute) {
     const liveProps = yield* loadLiveDashboardProps(
       env,
       searchParams.get("site"),
@@ -246,7 +253,7 @@ const respond = Effect.fn("website.respond")(function* respond(
     });
   }
 
-  if (pathname === "/docs") {
+  if (isDocsRoute) {
     const html = renderDocsDocument(effectUiAssets["plan-effect-ui"]);
 
     return new Response(request.method === "HEAD" ? null : html, {

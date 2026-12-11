@@ -1,0 +1,112 @@
+name: Deploy Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Use Node.js 24.18.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+      - name: Enable corepack pnpm
+        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build core and web Worker
+        run: pnpm turbo run build --filter=@endless-testing/web...
+      - name: Deploy production Cloudflare Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          SERVER_ENTRY="$(ls apps/web/dist/server/*.js | head -n 1)"
+          cat > wrangler.prod.json <<EOF
+          {
+            "name": "endless-testing-prod",
+            "main": "$SERVER_ENTRY",
+            "compatibility_date": "2026-04-01",
+            "compatibility_flags": ["nodejs_compat"],
+            "workers_dev": false,
+            "routes": [
+              { "pattern": "endlesstesting.ai", "custom_domain": true },
+              { "pattern": "dash.endlesstesting.ai", "custom_domain": true },
+              { "pattern": "admin.endlesstesting.ai", "custom_domain": true },
+              { "pattern": "docs.endlesstesting.ai", "custom_domain": true },
+              { "pattern": "api.endlesstesting.ai", "custom_domain": true },
+              { "pattern": "appbe.endlesstesting.ai", "custom_domain": true }
+            ],
+            "triggers": {
+              "crons": ["*/5 * * * *"]
+            },
+            "assets": {
+              "directory": "apps/web/dist/client",
+              "html_handling": "drop-trailing-slash",
+              "run_worker_first": ["/api/*", "/app", "/"]
+            },
+            "d1_databases": [
+              {
+                "binding": "DB",
+                "database_name": "endlesstesting-prod",
+                "database_id": "66e1e871-96d6-4681-86a1-d11711542d5e"
+              }
+            ],
+            "kv_namespaces": [
+              {
+                "binding": "ALLOCATION_CANDIDATES_KV",
+                "id": "7cc797a2e80b47b491b3eb5b794dff1b"
+              }
+            ],
+            "analytics_engine_datasets": [
+              {
+                "binding": "AB_EVENTS_WAE",
+                "dataset": "ab_events"
+              }
+            ]
+          }
+          EOF
+          npx --yes wrangler@4 deploy --config wrangler.prod.json
+      - name: Verify all 6 production domains live
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' "https://api.endlesstesting.ai/api/health" || true)"
+            if [ "$CODE" = "200" ]; then break; fi
+            sleep 5
+          done
+          for url in \
+            "https://endlesstesting.ai/" \
+            "https://endlesstesting.ai/?audit=https://valentinyeo.com/" \
+            "https://dash.endlesstesting.ai/" \
+            "https://admin.endlesstesting.ai/" \
+            "https://docs.endlesstesting.ai/" \
+            "https://api.endlesstesting.ai/api/health" \
+            "https://appbe.endlesstesting.ai/api/health" \
+            "https://api.endlesstesting.ai/api/sdk.js" \
+            "https://appbe.endlesstesting.ai/api/sdk.js" \
+            "https://api.endlesstesting.ai/api/tests/by-url-allocations?url=https://valentinyeo.com/&vid=prod-smoke"; do
+            CODE="$(curl -sS -o /tmp/prod.out -w '%{http_code}' "$url")"
+            echo "GET ${url} -> HTTP ${CODE} ($(wc -c < /tmp/prod.out) bytes)"
+            test "$CODE" = "200"
+          done
+          curl -fsSI "https://api.endlesstesting.ai/api/sdk.js" | head -n 3
+          SDK_BYTES="$(curl -fsS "https://appbe.endlesstesting.ai/api/sdk.js" | wc -c)"
+          echo "LIVE_SDK_BYTES=${SDK_BYTES}"
+          test "$SDK_BYTES" -lt 3000
+          curl -fsS "https://dash.endlesstesting.ai/?site=valentinyeo.com" | grep -q "valentinyeo.com"
+          curl -fsS "https://docs.endlesstesting.ai/" | grep -qi "Endless Testing"
+          echo "PRODUCTION_CUTOVER_VERIFIED_OK"

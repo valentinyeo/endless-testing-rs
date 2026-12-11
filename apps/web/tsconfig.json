@@ -132,6 +132,12 @@
             }
           },
           {
+            "include": ["test/host-routing.test.ts"],
+            "options": {
+              "allowedUnstableApis": ["@effect/vitest#it"]
+            }
+          },
+          {
             "include": ["test/url-audit.test.ts"],
             "options": {
               "allowedUnstableApis": ["@effect/vitest#it"]
