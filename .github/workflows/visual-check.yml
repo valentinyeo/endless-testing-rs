@@ -1,0 +1,222 @@
+name: Visual Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Use Node.js 24.18.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+      - name: Enable corepack pnpm
+        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build core and web client
+        run: pnpm turbo run build --filter=@endless-testing/web...
+      - name: Install Playwright Chromium
+        run: |
+          mkdir -p /tmp/pw
+          cd /tmp/pw
+          npm init -y
+          npm install playwright
+          npx playwright install --with-deps chromium
+      - name: Run desktop and mobile visual checks
+        run: |
+          cat > /tmp/visual-check.mjs <<'EOF'
+          import { existsSync } from "node:fs";
+          import { mkdir, readdir, readFile } from "node:fs/promises";
+          import { createServer } from "node:http";
+          import { createRequire } from "node:module";
+          import path from "node:path";
+          import { pathToFileURL } from "node:url";
+
+          const require = createRequire(import.meta.url);
+          const repositoryDirectory = process.cwd();
+          const webDirectory = path.join(repositoryDirectory, "apps", "web");
+          const assetsDirectory = path.join(webDirectory, "dist", "client", "assets");
+          const serverDirectory = path.join(webDirectory, "dist", "server");
+          const artifactsDirectory = path.join(repositoryDirectory, "visual-artifacts");
+
+          const contentTypes = new Map([
+            [".css", "text/css; charset=utf-8"],
+            [".js", "application/javascript; charset=utf-8"],
+            [".json", "application/json; charset=utf-8"],
+            [".mjs", "application/javascript; charset=utf-8"],
+            [".png", "image/png"],
+            [".svg", "image/svg+xml; charset=utf-8"],
+            [".woff2", "font/woff2"],
+          ]);
+
+          const viewports = {
+            desktop: { hasTouch: false, isMobile: false, viewport: { height: 900, width: 1440 } },
+            mobile: { hasTouch: true, isMobile: true, viewport: { height: 812, width: 375 } },
+          };
+
+          const visualChecks = [
+            { colorScheme: "light", hydrateRoot: "#plan-effect-ui", name: "landing-desktop-light", route: "/", screenshot: "landing-desktop-light", viewport: "desktop" },
+            { colorScheme: "light", hydrateRoot: "#dashboard-effect-ui", name: "dashboard-desktop-light", route: "/app", screenshot: "dashboard-desktop-light", viewport: "desktop" },
+            { colorScheme: "light", hydrateRoot: "#dashboard-effect-ui", name: "dashboard-detail-desktop", openExperiment: "Open Pricing headline", route: "/app", screenshot: "dashboard-detail-desktop", viewport: "desktop" },
+            { colorScheme: "light", name: "login-desktop-light", route: "/login", screenshot: "login-desktop-light", viewport: "desktop" },
+            { colorScheme: "light", name: "docs-desktop-light", route: "/docs", screenshot: "docs-desktop-light", viewport: "desktop" },
+            { colorScheme: "light", hydrateRoot: "#plan-effect-ui", name: "landing-mobile-light", route: "/", screenshot: "landing-mobile-light", viewport: "mobile" },
+            { colorScheme: "light", hydrateRoot: "#dashboard-effect-ui", name: "dashboard-mobile-light", route: "/app", screenshot: "dashboard-mobile-light", viewport: "mobile" },
+            { colorScheme: "light", name: "login-mobile-light", route: "/login", viewport: "mobile" },
+            { colorScheme: "light", name: "docs-mobile-light", route: "/docs", viewport: "mobile" },
+            { colorScheme: "dark", hydrateRoot: "#dashboard-effect-ui", name: "dashboard-desktop-dark", route: "/app", screenshot: "dashboard-desktop-dark", viewport: "desktop" },
+          ];
+
+          const loadWorker = async () => {
+            const serverFiles = (await readdir(serverDirectory)).filter((name) => name.endsWith(".js")).sort();
+            const entryName = serverFiles.find((name) => name === "fetch.js") ?? serverFiles.find((name) => name.startsWith("fetch")) ?? serverFiles[0];
+            const workerModule = await import(pathToFileURL(path.join(serverDirectory, entryName)).href);
+            return workerModule.default;
+          };
+
+          const startServer = async (worker) => {
+            let origin = "";
+            const server = createServer((request, response) => {
+              const handle = async () => {
+                const target = new URL(request.url ?? "/", origin);
+                if (target.pathname.startsWith("/assets/")) {
+                  const rel = decodeURIComponent(target.pathname.slice("/assets/".length));
+                  const filePath = path.resolve(assetsDirectory, rel);
+                  if (!filePath.startsWith(`${assetsDirectory}${path.sep}`)) {
+                    response.writeHead(403);
+                    response.end("Forbidden");
+                    return;
+                  }
+                  const body = await readFile(filePath);
+                  const ext = path.extname(filePath).toLowerCase();
+                  response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": contentTypes.get(ext) ?? "application/octet-stream" });
+                  response.end(body);
+                  return;
+                }
+                const workerResponse = await worker.fetch(new Request(target.href, { method: request.method ?? "GET" }), null);
+                const headers = {};
+                for (const [k, v] of workerResponse.headers) {
+                  headers[k] = v;
+                }
+                response.writeHead(workerResponse.status, headers);
+                response.end(Buffer.from(await workerResponse.arrayBuffer()));
+              };
+              void handle().catch((error) => {
+                if (!response.headersSent) {
+                  response.writeHead(500);
+                }
+                response.end(error instanceof Error ? error.message : String(error));
+              });
+            });
+            await new Promise((resolve, reject) => {
+              server.once("error", reject);
+              server.listen(0, "127.0.0.1", resolve);
+            });
+            const address = server.address();
+            origin = `http://127.0.0.1:${address.port}`;
+            return { origin, server };
+          };
+
+          const main = async () => {
+            await mkdir(artifactsDirectory, { recursive: true });
+            const worker = await loadWorker();
+            const { origin, server } = await startServer(worker);
+            const { chromium } = require("/tmp/pw/node_modules/playwright");
+            const browser = await chromium.launch({ args: ["--no-sandbox"], headless: true });
+            const failures = [];
+            try {
+              for (const config of visualChecks) {
+                const screen = viewports[config.viewport];
+                const context = await browser.newContext({
+                  colorScheme: config.colorScheme,
+                  deviceScaleFactor: 2,
+                  hasTouch: screen.hasTouch,
+                  isMobile: screen.isMobile,
+                  viewport: screen.viewport,
+                });
+                const page = await context.newPage();
+                const errors = [];
+                const failedResponses = [];
+                page.on("pageerror", (err) => errors.push(err.message));
+                page.on("requestfailed", (req) => {
+                  if (req.url().startsWith(origin)) errors.push(`request failed: ${req.url()}`);
+                });
+                page.on("response", (res) => {
+                  if (res.url().startsWith(origin) && res.status() >= 400) failedResponses.push(`${res.status()} ${res.url()}`);
+                });
+                try {
+                  await page.emulateMedia({ colorScheme: config.colorScheme });
+                  const res = await page.goto(`${origin}${config.route}`, { waitUntil: "networkidle" });
+                  if (!res || !res.ok()) throw new Error(`HTTP ${res?.status() ?? "none"}`);
+                  if (config.hydrateRoot) {
+                    await page.waitForSelector(`${config.hydrateRoot}[data-hydrated="true"]`, { timeout: 15_000 });
+                  }
+                  if (config.openExperiment) {
+                    await page.getByRole("button", { name: config.openExperiment, exact: true }).click();
+                    await page.getByRole("button", { name: "Back to overview", exact: true }).waitFor({ state: "visible" });
+                  }
+                  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+                  const metrics = await page.evaluate(() => {
+                    const bg = window.getComputedStyle(document.body).backgroundColor;
+                    const scrollWidth = document.documentElement.scrollWidth;
+                    const innerWidth = window.innerWidth;
+                    return {
+                      bodyBackground: bg,
+                      hasHorizontalOverflow: scrollWidth > innerWidth + 1,
+                      innerWidth,
+                      overflowPx: Math.max(0, scrollWidth - innerWidth),
+                      scrollWidth,
+                      styleSheets: document.styleSheets.length,
+                    };
+                  });
+                  if (config.screenshot) {
+                    await page.screenshot({
+                      animations: "disabled",
+                      fullPage: true,
+                      path: path.join(artifactsDirectory, `${config.screenshot}.png`),
+                    });
+                  }
+                  const ok = !metrics.hasHorizontalOverflow && metrics.styleSheets > 0 && failedResponses.length === 0 && errors.length === 0;
+                  const summary = { check: config.name, colorScheme: config.colorScheme, errors, failedResponses, ...metrics, ok };
+                  console.log(JSON.stringify(summary));
+                  if (!ok) failures.push(summary);
+                } catch (err) {
+                  const summary = { check: config.name, error: err instanceof Error ? err.message : String(err), ok: false };
+                  console.log(JSON.stringify(summary));
+                  failures.push(summary);
+                } finally {
+                  await context.close();
+                }
+              }
+            } finally {
+              await browser.close();
+              server.closeAllConnections();
+              await new Promise((r) => server.close(r));
+            }
+            if (failures.length > 0) {
+              console.error(`Visual check failed for ${failures.length} check(s).`);
+              process.exitCode = 1;
+            }
+          };
+
+          await main();
+          EOF
+          node /tmp/visual-check.mjs
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-screenshots
+          path: visual-artifacts/
+          retention-days: 14
