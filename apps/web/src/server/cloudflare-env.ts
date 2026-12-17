@@ -62,6 +62,10 @@ export interface CloudflareWorkerEnv {
   readonly BETTER_AUTH_SECRET?: string;
   readonly DB?: CloudflareD1Database;
   readonly RESEND_API_KEY?: string;
+  readonly STRIPE_PRICE_ANNUAL?: string;
+  readonly STRIPE_PRICE_MONTHLY?: string;
+  readonly STRIPE_SECRET_KEY?: string;
+  readonly STRIPE_WEBHOOK_SECRET?: string;
 }
 
 export interface DashboardViewer {
@@ -276,6 +280,8 @@ const MAX_DAILY_TREND_POINTS = 14;
 const MIN_LIFT_VISITORS = 20;
 
 const MAX_RECENT_TESTS = 8;
+
+const CIRCUIT_BREAKER_THRESHOLD = 5;
 
 const DEFAULT_SNIPPET_HOST = "appbe.endlesstesting.ai";
 
@@ -1768,6 +1774,93 @@ export const canManageTest = (
     )
   );
 
+const shouldTripCircuitBreaker = (telemetry: TelemetryTotals): boolean =>
+  telemetry.jsErrors >= CIRCUIT_BREAKER_THRESHOLD ||
+  telemetry.clsSpikes >= CIRCUIT_BREAKER_THRESHOLD;
+
+const evaluateRunningTest = Effect.fn("cloudflareEnv.evaluateRunningTest")(
+  function* evaluateRunningTest(
+    env: CloudflareWorkerEnv,
+    db: CloudflareD1Database,
+    testRow: TestRow
+  ) {
+    const telemetryRows = yield* queryTelemetryCounts(
+      db.prepare(TELEMETRY_COUNTS_QUERY).bind(testRow.id),
+      "d1.scheduledTelemetryCounts"
+    );
+
+    const telemetry = summarizeTelemetryCounts(telemetryRows);
+
+    if (shouldTripCircuitBreaker(telemetry)) {
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+
+      yield* executeRun(
+        db
+          .prepare(
+            "UPDATE tests SET status = 'stopped', emergency_stop = 1, stopped_reason = 'safety_circuit_breaker', updated_at = ? WHERE id = ?"
+          )
+          .bind(nowMs, testRow.id),
+        "d1.scheduledCircuitBreaker"
+      );
+
+      yield* purgeSiteCache(
+        env,
+        extractHostname(testRow.url ?? ""),
+        testRow.url ?? ""
+      );
+      yield* Effect.logWarning(
+        `Safety circuit breaker stopped test ${testRow.id}`
+      );
+
+      return;
+    }
+
+    const variants = yield* queryVariants(
+      db
+        .prepare(
+          "SELECT id, name, key, is_control, css, js, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
+        )
+        .bind(testRow.id),
+      "d1.scheduledVariants"
+    );
+
+    const decision = decideBayesianTest(
+      variants.map((variant) => ({
+        conversions: toSafeCount(variant.conversions),
+        impressions: toSafeCount(variant.impressions),
+        isControl: isTruthyFlag(variant.is_control),
+        requiresReview: isTruthyFlag(variant.requires_review),
+        variantId: variant.id,
+      })),
+      0
+    );
+
+    if (decision.kind === "winner") {
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+
+      yield* executeRun(
+        db
+          .prepare(
+            "UPDATE variants SET status = 'winner', updated_at = ? WHERE id = ?"
+          )
+          .bind(nowMs, decision.variantId),
+        "d1.scheduledWinnerVariant"
+      );
+
+      yield* executeRun(
+        db
+          .prepare(
+            "UPDATE tests SET status = 'winner', updated_at = ? WHERE id = ?"
+          )
+          .bind(nowMs, testRow.id),
+        "d1.scheduledWinnerTest"
+      );
+
+      yield* purgeSiteCache(env, extractHostname(testRow.url ?? ""));
+    }
+  }
+);
+
 export const runScheduledEvaluation = (
   env: CloudflareWorkerEnv | null
 ): Effect.Effect<number> =>
@@ -1786,49 +1879,7 @@ export const runScheduledEvaluation = (
     );
 
     for (const testRow of testRows) {
-      const variants = yield* queryVariants(
-        db
-          .prepare(
-            "SELECT id, name, key, is_control, css, js, impressions, conversions, requires_review, status, changes FROM variants WHERE test_id = ? ORDER BY is_control DESC, created_at ASC"
-          )
-          .bind(testRow.id),
-        "d1.scheduledVariants"
-      );
-
-      const decision = decideBayesianTest(
-        variants.map((variant) => ({
-          conversions: toSafeCount(variant.conversions),
-          impressions: toSafeCount(variant.impressions),
-          isControl: isTruthyFlag(variant.is_control),
-          requiresReview: isTruthyFlag(variant.requires_review),
-          variantId: variant.id,
-        })),
-        0
-      );
-
-      if (decision.kind === "winner") {
-        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-
-        yield* executeRun(
-          db
-            .prepare(
-              "UPDATE variants SET status = 'winner', updated_at = ? WHERE id = ?"
-            )
-            .bind(nowMs, decision.variantId),
-          "d1.scheduledWinnerVariant"
-        );
-
-        yield* executeRun(
-          db
-            .prepare(
-              "UPDATE tests SET status = 'winner', updated_at = ? WHERE id = ?"
-            )
-            .bind(nowMs, testRow.id),
-          "d1.scheduledWinnerTest"
-        );
-
-        yield* purgeSiteCache(env, extractHostname(testRow.url ?? ""));
-      }
+      yield* evaluateRunningTest(env, db, testRow);
     }
 
     yield* Effect.logInfo(
@@ -1873,6 +1924,14 @@ const noticeCopy = (notice: string | null): string =>
     Match.when(
       "snippet_missing",
       () => "Edge snippet not found on homepage yet."
+    ),
+    Match.when(
+      "subscribed",
+      () => "Subscription active. Your 7-day trial has started."
+    ),
+    Match.when(
+      "billing_unconfigured",
+      () => "Billing checkout is not configured yet."
     ),
     Match.orElse(() => "")
   );

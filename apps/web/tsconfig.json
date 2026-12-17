@@ -167,6 +167,22 @@
                 "effect/http/HttpClientRequest"
               ]
             }
+          },
+          {
+            "include": ["src/server/stripe-billing.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/http/FetchHttpClient",
+                "effect/http/HttpClient",
+                "effect/http/HttpClientRequest"
+              ]
+            }
+          },
+          {
+            "include": ["test/stripe-billing.test.ts"],
+            "options": {
+              "allowedUnstableApis": ["@effect/vitest#it"]
+            }
           }
         ]
       }

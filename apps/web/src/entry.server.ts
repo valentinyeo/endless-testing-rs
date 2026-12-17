@@ -41,6 +41,11 @@ import { renderPlanDocument } from "./server/plan-page.js";
 import { planProps } from "./server/plan-summary.js";
 import { securityHeaders } from "./server/security.js";
 import {
+  applyStripeWebhookEvent,
+  createTrialCheckoutSession,
+} from "./server/stripe-billing.js";
+import type { BillingInterval } from "./server/stripe-billing.js";
+import {
   isSafePublicAuditUrl,
   runLiveUrlAudit,
   verifyLiveSnippet,
@@ -128,6 +133,19 @@ const redirectToLogin = () =>
     },
     status: 302,
   });
+
+const redirectToExternal = (location: string) =>
+  new Response(null, {
+    headers: {
+      ...securityHeaders,
+      "Cache-Control": "no-store",
+      Location: location,
+    },
+    status: 303,
+  });
+
+const parseBillingInterval = (raw: string | null): BillingInterval =>
+  raw?.trim().toLowerCase() === "monthly" ? "monthly" : "annual";
 
 const canRunAction = (
   env: CloudflareWorkerEnv | null,
@@ -342,11 +360,41 @@ const handleVerifySnippetAction = Effect.fn("website.verifySnippetAction")(
   }
 );
 
+const handleCheckoutAction = Effect.fn("website.checkoutAction")(
+  function* handleCheckoutAction(
+    env: CloudflareWorkerEnv | null,
+    body: URLSearchParams,
+    session: AuthenticatedSession | null,
+    origin: string
+  ) {
+    if (session === null) {
+      return jsonResponse(AUTH_REQUIRED_BODY, 401);
+    }
+
+    const site = body.get("site") ?? "";
+    const billing = parseBillingInterval(body.get("billing"));
+
+    const checkoutUrl = yield* createTrialCheckoutSession(env, {
+      billing,
+      email: session.email,
+      origin,
+      userId: session.userId,
+    });
+
+    if (checkoutUrl === null) {
+      return redirectToApp(site, "billing_unconfigured");
+    }
+
+    return redirectToExternal(checkoutUrl);
+  }
+);
+
 const runDashboardAction = (
   env: CloudflareWorkerEnv | null,
   pathname: string,
   body: URLSearchParams,
-  session: AuthenticatedSession | null
+  session: AuthenticatedSession | null,
+  origin: string
 ): Effect.Effect<Response> =>
   Match.value(pathname).pipe(
     Match.when("/app/actions/pause", () => handlePauseAction(env, body)),
@@ -358,6 +406,9 @@ const runDashboardAction = (
     ),
     Match.when("/app/actions/verify-snippet", () =>
       handleVerifySnippetAction(body)
+    ),
+    Match.when("/app/actions/checkout", () =>
+      handleCheckoutAction(env, body, session, origin)
     ),
     Match.orElse(() => Effect.succeed(textResponse("Not found", 404)))
   );
@@ -377,9 +428,10 @@ const actionResponse = Effect.fn("website.action")(function* actionResponse(
   }
 
   const enforced = isAuthEnforced(env);
-  const session = enforced ? yield* resolveSession(request, env) : null;
+  const requiresSession = enforced || pathname === "/app/actions/checkout";
+  const session = requiresSession ? yield* resolveSession(request, env) : null;
 
-  if (enforced && session === null) {
+  if (requiresSession && session === null) {
     return jsonResponse(AUTH_REQUIRED_BODY, 401);
   }
 
@@ -393,8 +445,86 @@ const actionResponse = Effect.fn("website.action")(function* actionResponse(
     }
   }
 
-  return yield* runDashboardAction(env, pathname, body, session);
+  return yield* runDashboardAction(env, pathname, body, session, url.origin);
 });
+
+const billingWebhookResponse = Effect.fn("website.billingWebhook")(
+  function* billingWebhookResponse(
+    request: Request,
+    env: CloudflareWorkerEnv | null,
+    pathname: string
+  ) {
+    if (pathname !== "/api/billing/webhook") {
+      return null;
+    }
+
+    if (request.method !== "POST") {
+      return new Response("Method not allowed", {
+        headers: { ...securityHeaders, Allow: "POST" },
+        status: 405,
+      });
+    }
+
+    const rawPayload = yield* Effect.promise(() => request.text());
+    const signatureHeader = request.headers.get("Stripe-Signature") ?? "";
+
+    const result = yield* applyStripeWebhookEvent(
+      env,
+      rawPayload,
+      signatureHeader
+    );
+
+    if (result.status === 400) {
+      return jsonResponse(JSON.stringify({ error: "invalid signature" }), 400);
+    }
+
+    if (result.status === 500) {
+      return jsonResponse(
+        JSON.stringify({ error: "webhook processing failed" }),
+        500
+      );
+    }
+
+    return jsonResponse(
+      JSON.stringify({ handled: result.handled, ok: true }),
+      200
+    );
+  }
+);
+
+const dispatchNonPageRequest = Effect.fn("website.dispatchNonPage")(
+  function* dispatchNonPageRequest(
+    request: Request,
+    env: CloudflareWorkerEnv | null,
+    url: URL,
+    pathname: string
+  ) {
+    const billingWebhook = yield* billingWebhookResponse(
+      request,
+      env,
+      pathname
+    );
+
+    if (billingWebhook !== null) {
+      return billingWebhook;
+    }
+
+    const edgeDeps = createCloudflareEdgeApiDeps(env);
+    const apiResponse = yield* handleEdgeApiRequest(request, edgeDeps);
+
+    if (apiResponse !== null) {
+      return apiResponse;
+    }
+
+    const auth = yield* authResponse(request, env, url, pathname);
+
+    if (auth !== null) {
+      return auth;
+    }
+
+    return yield* actionResponse(request, env, url, pathname);
+  }
+);
 
 const respond = Effect.fn("website.respond")(function* respond(
   request: Request,
@@ -409,23 +539,10 @@ const respond = Effect.fn("website.respond")(function* respond(
   const isDashboardRoute = routeKind === "dashboard";
   const isDocsRoute = routeKind === "docs";
 
-  const edgeDeps = createCloudflareEdgeApiDeps(env);
-  const apiResponse = yield* handleEdgeApiRequest(request, edgeDeps);
+  const dispatched = yield* dispatchNonPageRequest(request, env, url, pathname);
 
-  if (apiResponse !== null) {
-    return apiResponse;
-  }
-
-  const auth = yield* authResponse(request, env, url, pathname);
-
-  if (auth !== null) {
-    return auth;
-  }
-
-  const action = yield* actionResponse(request, env, url, pathname);
-
-  if (action !== null) {
-    return action;
+  if (dispatched !== null) {
+    return dispatched;
   }
 
   if (request.method !== "GET" && request.method !== "HEAD") {

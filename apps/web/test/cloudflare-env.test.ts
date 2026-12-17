@@ -835,3 +835,81 @@ it.effect("launching rejects empty fields and unauthorized viewers", () =>
     expect(countOf(mocked.statements, "INSERT INTO")).toBe(0);
   })
 );
+
+const circuitBreakerRowsForQuery =
+  (telemetry: readonly TelemetryCountRow[]) =>
+  (query: string): readonly StatementRow[] => {
+    if (query.includes("GROUP BY event_type")) {
+      return telemetry;
+    }
+
+    return scheduledRowsForQuery(query);
+  };
+
+it.effect(
+  "the scheduled evaluator trips safety_circuit_breaker on >= 5 js_error or cls_spike events",
+  () =>
+    Effect.gen(function* safetyCircuitBreaker() {
+      const jsRecorder = kvRecorder();
+
+      const jsMocked = mockEnvironment(false, {
+        kv: jsRecorder.kv,
+        rowsForQuery: circuitBreakerRowsForQuery([
+          { cnt: 5, event_type: "js_error" },
+        ]),
+      });
+
+      const jsChecked = yield* runScheduledEvaluation(jsMocked.env);
+
+      const jsStop = jsMocked.statements.find((statement) =>
+        statement.query.includes("stopped_reason = 'safety_circuit_breaker'")
+      );
+
+      expect(jsChecked).toBe(1);
+      expect(jsStop?.query).toContain("status = 'stopped'");
+      expect(jsStop?.query).toContain("emergency_stop = 1");
+      expect(jsStop?.values).toStrictEqual([expect.any(Number), TEST_ID]);
+      expect(
+        countOf(jsMocked.statements, "UPDATE tests SET status = 'winner'")
+      ).toBe(0);
+      expect(jsRecorder.deleted).toHaveLength(2);
+
+      const clsRecorder = kvRecorder();
+
+      const clsMocked = mockEnvironment(false, {
+        kv: clsRecorder.kv,
+        rowsForQuery: circuitBreakerRowsForQuery([
+          { cnt: 5, event_type: "cls_spike" },
+        ]),
+      });
+
+      const clsChecked = yield* runScheduledEvaluation(clsMocked.env);
+
+      const clsStop = clsMocked.statements.find((statement) =>
+        statement.query.includes("stopped_reason = 'safety_circuit_breaker'")
+      );
+
+      expect(clsChecked).toBe(1);
+      expect(clsStop?.values).toStrictEqual([expect.any(Number), TEST_ID]);
+      expect(clsRecorder.deleted).toHaveLength(2);
+
+      const belowThreshold = mockEnvironment(false, {
+        rowsForQuery: circuitBreakerRowsForQuery([
+          { cnt: 4, event_type: "js_error" },
+          { cnt: 4, event_type: "cls_spike" },
+        ]),
+      });
+
+      yield* runScheduledEvaluation(belowThreshold.env);
+
+      expect(
+        countOf(
+          belowThreshold.statements,
+          "stopped_reason = 'safety_circuit_breaker'"
+        )
+      ).toBe(0);
+      expect(
+        countOf(belowThreshold.statements, "UPDATE tests SET status = 'winner'")
+      ).toBe(1);
+    })
+);
