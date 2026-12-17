@@ -85,9 +85,7 @@ const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
           h.p
             .class(planStyles.price)
             .children(priceLabel(props, model.billing)),
-          h.p
-            .class(planStyles.note)
-            .children(billingNote(props, model.billing))
+          h.p.class(planStyles.note).children(billingNote(props, model.billing))
         ),
       h.a
         .attrs({ class: planStyles.cta, href: props.dashboardUrl })
@@ -108,31 +106,29 @@ const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
     );
 
 const auditForm = (h: PlanHtml, props: PlanPropsValue) =>
-  h.form
-    .attrs({ action: "/", class: planStyles.form, method: "get" })
-    .children(
-      h.label
-        .attrs({ class: planStyles.label, for: "audit-url" })
-        .children("Try a 60-second live audit"),
-      h.p
-        .class(planStyles.note)
-        .children(
-          "Enter any public URL to preview two safe copy tests and their exact code diffs."
-        ),
-      h.input.attr("value", props.auditUrl ?? "").attrs({
-        autocapitalize: "none",
-        autocorrect: "off",
-        class: planStyles.input,
-        id: "audit-url",
-        inputmode: "url",
-        name: "audit",
-        placeholder: "https://valentinyeo.com",
-        type: "url",
-      }),
-      h.button
-        .attrs({ class: planStyles.secondary, type: "submit" })
-        .children("Preview 2 safe tests")
-    );
+  h.form.attrs({ action: "/", class: planStyles.form, method: "get" }).children(
+    h.label
+      .attrs({ class: planStyles.label, for: "audit-url" })
+      .children("Try a 60-second live audit"),
+    h.p
+      .class(planStyles.note)
+      .children(
+        "Enter any public URL to preview two safe copy tests and their exact code diffs."
+      ),
+    h.input.attr("value", props.auditUrl ?? "").attrs({
+      autocapitalize: "none",
+      autocorrect: "off",
+      class: planStyles.input,
+      id: "audit-url",
+      inputmode: "url",
+      name: "audit",
+      placeholder: "https://valentinyeo.com",
+      type: "url",
+    }),
+    h.button
+      .attrs({ class: planStyles.secondary, type: "submit" })
+      .children("Preview 2 safe tests")
+  );
 
 const auditProposalItem = (h: PlanHtml, proposal: PlanAuditProposalValue) =>
   h.li

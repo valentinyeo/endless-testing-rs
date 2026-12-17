@@ -47,8 +47,7 @@ const section = (heading: string, blocks: readonly string[]) =>
     "</section>",
   ].join("\n");
 
-const paragraph = (text: string) =>
-  `<p class="${docsStyles.body}">${text}</p>`;
+const paragraph = (text: string) => `<p class="${docsStyles.body}">${text}</p>`;
 
 const codeBlock = (code: string) =>
   `<pre class="${docsStyles.code}"><code>${code}</code></pre>`;

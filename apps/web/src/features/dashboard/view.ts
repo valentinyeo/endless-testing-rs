@@ -292,7 +292,10 @@ const experimentBadge = (h: DashboardHtml, status: ExperimentStatusValue) => {
   return h.span.class(badgeClass).children(experimentLabels[status]);
 };
 
-const experimentRow = (h: DashboardHtml, experiment: ExperimentSummaryValue) => {
+const experimentRow = (
+  h: DashboardHtml,
+  experiment: ExperimentSummaryValue
+) => {
   const liftClass = experiment.liftLabel.startsWith("+")
     ? dashboardStyles.rowLiftPositive
     : dashboardStyles.rowLift;
