@@ -521,9 +521,7 @@ export const verifyLiveSnippet = (
       return false;
     }
 
-    const candidate = trimmed.includes("://")
-      ? trimmed
-      : `https://${trimmed}/`;
+    const candidate = trimmed.includes("://") ? trimmed : `https://${trimmed}/`;
 
     const safeUrl = isSafePublicAuditUrl(candidate);
 

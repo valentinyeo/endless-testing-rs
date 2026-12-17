@@ -596,7 +596,8 @@ const dailyTrendChart = (
   const xEnd = String(CHART_WIDTH - CHART_PAD_X);
 
   return h.div.class(dashboardStyles.fieldGroup).children(
-    h.el("svg")
+    h
+      .el("svg")
       .attrs({
         "aria-label": "Daily conversion rate trend",
         class: dashboardStyles.chart,
@@ -879,68 +880,66 @@ const launchField = (h: DashboardHtml, options: LaunchFieldOptions) => {
 };
 
 const launchTestCard = (h: DashboardHtml, props: DashboardPropsValue) =>
-  h.section
-    .class(dashboardStyles.card)
-    .children(
-      h.div
-        .class(dashboardStyles.cardHeader)
-        .children(
-          h.h2.class(dashboardStyles.cardTitle).children("Launch a new test"),
-          h.span.class(dashboardStyles.countPill).children(props.siteHost)
-        ),
-      h.p
-        .class(dashboardStyles.eyebrow)
-        .children(
-          "Start a live copy test immediately. Traffic splits 50/50 with Thompson Sampling."
-        ),
-      h.form
-        .attrs({
-          action: "/app/actions/launch",
-          class: dashboardStyles.form,
-          method: "post",
-        })
-        .children(
-          hiddenField(h, "site", props.siteHost),
-          h.div.class(dashboardStyles.fieldRow).children(
-            launchField(h, {
-              id: "launch-title",
-              label: "Title",
-              name: "title",
-              placeholder: "Hero headline test",
-            }),
-            launchField(h, {
-              defaultValue: "/",
-              id: "launch-path",
-              label: "Page path",
-              name: "path",
-              placeholder: "/",
-            })
-          ),
+  h.section.class(dashboardStyles.card).children(
+    h.div
+      .class(dashboardStyles.cardHeader)
+      .children(
+        h.h2.class(dashboardStyles.cardTitle).children("Launch a new test"),
+        h.span.class(dashboardStyles.countPill).children(props.siteHost)
+      ),
+    h.p
+      .class(dashboardStyles.eyebrow)
+      .children(
+        "Start a live copy test immediately. Traffic splits 50/50 with Thompson Sampling."
+      ),
+    h.form
+      .attrs({
+        action: "/app/actions/launch",
+        class: dashboardStyles.form,
+        method: "post",
+      })
+      .children(
+        hiddenField(h, "site", props.siteHost),
+        h.div.class(dashboardStyles.fieldRow).children(
           launchField(h, {
-            id: "launch-selector",
-            label: "CSS selector",
-            name: "selector",
-            placeholder: "h1 or a.banner",
+            id: "launch-title",
+            label: "Title",
+            name: "title",
+            placeholder: "Hero headline test",
           }),
-          h.div.class(dashboardStyles.fieldRow).children(
-            launchField(h, {
-              id: "launch-original",
-              label: "Original copy",
-              name: "originalCopy",
-              placeholder: "Current page copy",
-            }),
-            launchField(h, {
-              id: "launch-variant",
-              label: "Variant copy",
-              name: "variantCopy",
-              placeholder: "New variant copy",
-            })
-          ),
-          h.button
-            .attrs({ class: dashboardStyles.primary, type: "submit" })
-            .children("Launch test")
-        )
-    );
+          launchField(h, {
+            defaultValue: "/",
+            id: "launch-path",
+            label: "Page path",
+            name: "path",
+            placeholder: "/",
+          })
+        ),
+        launchField(h, {
+          id: "launch-selector",
+          label: "CSS selector",
+          name: "selector",
+          placeholder: "h1 or a.banner",
+        }),
+        h.div.class(dashboardStyles.fieldRow).children(
+          launchField(h, {
+            id: "launch-original",
+            label: "Original copy",
+            name: "originalCopy",
+            placeholder: "Current page copy",
+          }),
+          launchField(h, {
+            id: "launch-variant",
+            label: "Variant copy",
+            name: "variantCopy",
+            placeholder: "New variant copy",
+          })
+        ),
+        h.button
+          .attrs({ class: dashboardStyles.primary, type: "submit" })
+          .children("Launch test")
+      )
+  );
 
 const setup = (
   h: DashboardHtml,

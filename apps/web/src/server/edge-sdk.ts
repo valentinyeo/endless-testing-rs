@@ -42,7 +42,7 @@ export const EDGE_SDK_BODY: string = [
   "function(r){return r.json()}).then(function(a){rows=a||[];if(",
   "d.readyState!=='loading')run();else d.addEventListener('DOMContentLoaded',",
   "run)}).catch(function(){});d.addEventListener('click',function(e){",
-  "var t=e.target;if(!t||!t.closest||!t.closest('a[href*=\"cal.com\"],",
-  "a[href*=\"checkout\"],a[href*=\"signup\"],a.btn-primary,[data-et-goal],",
+  'var t=e.target;if(!t||!t.closest||!t.closest(\'a[href*="cal.com"],',
+  'a[href*="checkout"],a[href*="signup"],a.btn-primary,[data-et-goal],',
   "button[type=\"submit\"]'))return;once('et_cv','conversion')},true)})();",
 ].join("");
