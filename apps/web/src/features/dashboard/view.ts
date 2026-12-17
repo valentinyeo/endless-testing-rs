@@ -941,6 +941,56 @@ const launchTestCard = (h: DashboardHtml, props: DashboardPropsValue) =>
       )
   );
 
+const checkoutForm = (
+  h: DashboardHtml,
+  props: DashboardPropsValue,
+  billing: "annual" | "monthly",
+  label: string,
+  buttonClass: string
+) =>
+  h.form
+    .attrs({ action: "/app/actions/checkout", method: "post" })
+    .children(
+      hiddenField(h, "site", props.siteHost),
+      hiddenField(h, "billing", billing),
+      h.button
+        .attrs({ class: buttonClass, type: "submit" })
+        .children(label)
+    );
+
+const billingCard = (h: DashboardHtml, props: DashboardPropsValue) =>
+  h.section.class(dashboardStyles.card).children(
+    h.div
+      .class(dashboardStyles.cardHeader)
+      .children(
+        h.h2.class(dashboardStyles.cardTitle).children("Plan & Billing"),
+        h.span
+          .class(dashboardStyles.countPill)
+          .children("Start 7-day Pro trial")
+      ),
+    h.p
+      .class(dashboardStyles.eyebrow)
+      .children("$299/mo or $249/mo billed annually · 7-day free trial"),
+    h.div
+      .class(dashboardStyles.actionBar)
+      .children(
+        checkoutForm(
+          h,
+          props,
+          "annual",
+          "Start annual trial ($249/mo)",
+          dashboardStyles.primary
+        ),
+        checkoutForm(
+          h,
+          props,
+          "monthly",
+          "Monthly ($299/mo)",
+          dashboardStyles.secondary
+        )
+      )
+  );
+
 const setup = (
   h: DashboardHtml,
   props: DashboardPropsValue,
@@ -961,7 +1011,8 @@ const setup = (
       h.div
         .class(dashboardStyles.setupGrid)
         .children(registerSiteCard(h, model), installCard(h, props, model)),
-      launchTestCard(h, props)
+      launchTestCard(h, props),
+      billingCard(h, props)
     );
 
 const body = (

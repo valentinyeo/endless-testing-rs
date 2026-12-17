@@ -69,6 +69,7 @@ jobs:
             { colorScheme: "light", hydrateRoot: "#plan-effect-ui", name: "landing-desktop-light", route: "/", screenshot: "landing-desktop-light", viewport: "desktop" },
             { colorScheme: "light", hydrateRoot: "#dashboard-effect-ui", name: "dashboard-desktop-light", route: "/app", screenshot: "dashboard-desktop-light", viewport: "desktop" },
             { colorScheme: "light", hydrateRoot: "#dashboard-effect-ui", name: "dashboard-detail-desktop", openExperiment: "Open Pricing headline", route: "/app", screenshot: "dashboard-detail-desktop", viewport: "desktop" },
+            { colorScheme: "light", hydrateRoot: "#dashboard-effect-ui", name: "dashboard-setup-desktop", openSetup: true, route: "/app", screenshot: "dashboard-setup-desktop", viewport: "desktop" },
             { colorScheme: "light", name: "login-desktop-light", route: "/login", screenshot: "login-desktop-light", viewport: "desktop" },
             { colorScheme: "light", name: "docs-desktop-light", route: "/docs", screenshot: "docs-desktop-light", viewport: "desktop" },
             { colorScheme: "light", hydrateRoot: "#plan-effect-ui", name: "landing-mobile-light", route: "/", screenshot: "landing-mobile-light", viewport: "mobile" },
@@ -165,6 +166,10 @@ jobs:
                   if (config.openExperiment) {
                     await page.getByRole("button", { name: config.openExperiment, exact: true }).click();
                     await page.getByRole("button", { name: "Back to overview", exact: true }).waitFor({ state: "visible" });
+                  }
+                  if (config.openSetup) {
+                    await page.getByRole("button", { name: "Add Site", exact: true }).click();
+                    await page.getByRole("heading", { name: "Add Site", exact: true }).waitFor({ state: "visible" });
                   }
                   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
                   const metrics = await page.evaluate(() => {
