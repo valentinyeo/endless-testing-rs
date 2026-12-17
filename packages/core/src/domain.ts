@@ -81,6 +81,8 @@ export const AnalyticsEventTypeSchema = Schema.Literals([
   "click",
   "conversion",
   "bounce",
+  "js_error",
+  "cls_spike",
 ]);
 
 export type AnalyticsEventType = typeof AnalyticsEventTypeSchema.Type;

@@ -381,3 +381,27 @@ it.effect("valid human events are recorded once", () =>
     });
   })
 );
+
+it.effect("browser error and cls telemetry events are recorded", () =>
+  Effect.gen(function* telemetryEvents() {
+    const recorded: EventIngest[] = [];
+
+    const jsError = yield* call(
+      "/api/events",
+      eventInit(eventBody("js_error")),
+      depsWith(null, recorded)
+    );
+
+    const clsSpike = yield* call(
+      "/api/events",
+      eventInit(eventBody("cls_spike")),
+      depsWith(null, recorded)
+    );
+
+    expect(jsError.status).toBe(200);
+    expect(clsSpike.status).toBe(200);
+    expect(recorded).toHaveLength(2);
+    expect(recorded[0]).toMatchObject({ event_type: "js_error" });
+    expect(recorded[1]).toMatchObject({ event_type: "cls_spike" });
+  })
+);

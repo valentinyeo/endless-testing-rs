@@ -356,7 +356,15 @@ it("rejects malformed json and invalid payloads", () => {
 
 it.prop(
   "bots are ignored on every event type except bounce",
-  { eventType: Schema.Literals(["impression", "click", "conversion"]) },
+  {
+    eventType: Schema.Literals([
+      "impression",
+      "click",
+      "conversion",
+      "js_error",
+      "cls_spike",
+    ]),
+  },
   ({ eventType }) => {
     expect(
       validateEventIngest(eventBody({ event_type: eventType }), botAgent)
