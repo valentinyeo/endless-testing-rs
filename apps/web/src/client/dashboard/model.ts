@@ -26,10 +26,21 @@ export const ExperimentStatus = Schema.Literals([
 
 export type ExperimentStatusValue = typeof ExperimentStatus.Type;
 
+export const DailyConversionPoint = Schema.Struct({
+  controlRate: Schema.Finite,
+  day: Schema.String,
+  variantRate: Schema.Finite,
+});
+
+export type DailyConversionPointValue = typeof DailyConversionPoint.Type;
+
 export const ExperimentSummary = Schema.Struct({
   bakeDiff: Schema.String,
+  clsSpikes: Schema.optionalKey(Schema.Int),
   confidencePct: Schema.Int,
+  dailyTrend: Schema.optionalKey(Schema.Array(DailyConversionPoint)),
   id: Schema.String,
+  jsErrors: Schema.optionalKey(Schema.Int),
   liftLabel: Schema.String,
   originalCopy: Schema.String,
   originalRate: Schema.Finite,
@@ -49,6 +60,7 @@ export const DashboardProps = Schema.Struct({
   initialNotice: Schema.optionalKey(Schema.String),
   initialStatus: DashboardStatus,
   siteHost: Schema.String,
+  sites: Schema.optionalKey(Schema.Array(Schema.String)),
   snippetHost: Schema.String,
   weeklyVisitors: Schema.Int,
 });

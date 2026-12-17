@@ -6,6 +6,7 @@ import {
   canManageSite,
   canManageTest,
   createCloudflareEdgeApiDeps,
+  launchExperiment,
   loadLiveDashboardProps,
   promoteExperimentWinner,
   registerSiteDomain,
@@ -39,7 +40,11 @@ import { resolveRouteKind } from "./server/host-routing.js";
 import { renderPlanDocument } from "./server/plan-page.js";
 import { planProps } from "./server/plan-summary.js";
 import { securityHeaders } from "./server/security.js";
-import { isSafePublicAuditUrl, runLiveUrlAudit } from "./server/url-audit.js";
+import {
+  isSafePublicAuditUrl,
+  runLiveUrlAudit,
+  verifyLiveSnippet,
+} from "./server/url-audit.js";
 
 export const prerenderPaths = ["/", "/app", "/docs"];
 
@@ -135,6 +140,10 @@ const canRunAction = (
 
   return Match.value(pathname).pipe(
     Match.when("/app/actions/pause", () => canManageSite(env, site, session)),
+    Match.when("/app/actions/launch", () => canManageSite(env, site, session)),
+    Match.when("/app/actions/verify-snippet", () =>
+      canManageSite(env, site, session)
+    ),
     Match.when("/app/actions/stop", () => canManageTest(env, testId, session)),
     Match.when("/app/actions/promote", () =>
       canManageTest(env, testId, session)
@@ -220,66 +229,138 @@ const redirectToApp = (site: string, notice: string) => {
   });
 };
 
-const runDashboardAction = Effect.fn("website.runDashboardAction")(
-  function* runDashboardAction(
+const handlePauseAction = Effect.fn("website.pauseAction")(
+  function* handlePauseAction(
     env: CloudflareWorkerEnv | null,
-    pathname: string,
+    body: URLSearchParams
+  ) {
+    const site = body.get("site") ?? "";
+    const paused = body.get("paused") === "true";
+    const updated = yield* setDomainPaused(env, site, paused);
+    let notice = "";
+
+    if (updated) {
+      notice = paused ? "paused" : "resumed";
+    }
+
+    return redirectToApp(site, notice);
+  }
+);
+
+const handleStopAction = Effect.fn("website.stopAction")(
+  function* handleStopAction(
+    env: CloudflareWorkerEnv | null,
+    body: URLSearchParams
+  ) {
+    const site = body.get("site") ?? "";
+    const testId = body.get("testId") ?? "";
+    const stopped = yield* stopExperiment(env, testId, site);
+    let notice = "";
+
+    if (stopped) {
+      notice = "stopped";
+    }
+
+    return redirectToApp(site, notice);
+  }
+);
+
+const handlePromoteAction = Effect.fn("website.promoteAction")(
+  function* handlePromoteAction(
+    env: CloudflareWorkerEnv | null,
+    body: URLSearchParams
+  ) {
+    const site = body.get("site") ?? "";
+    const testId = body.get("testId") ?? "";
+    const promoted = yield* promoteExperimentWinner(env, testId, site);
+    let notice = "";
+
+    if (promoted) {
+      notice = "promoted";
+    }
+
+    return redirectToApp(site, notice);
+  }
+);
+
+const handleSiteAction = Effect.fn("website.siteAction")(
+  function* handleSiteAction(
+    env: CloudflareWorkerEnv | null,
+    body: URLSearchParams,
+    session: AuthenticatedSession | null
+  ) {
+    const site = body.get("site") ?? "";
+    const rawSite = body.get("site-url") ?? site;
+    const ownerId = session?.userId ?? null;
+    const hostname = yield* registerSiteDomain(env, rawSite, ownerId);
+
+    if (hostname === null) {
+      return redirectToApp(site, "");
+    }
+
+    return redirectToApp(hostname, "added");
+  }
+);
+
+const handleLaunchAction = Effect.fn("website.launchAction")(
+  function* handleLaunchAction(
+    env: CloudflareWorkerEnv | null,
     body: URLSearchParams,
     session: AuthenticatedSession | null
   ) {
     const site = body.get("site") ?? "";
 
-    if (pathname === "/app/actions/pause") {
-      const paused = body.get("paused") === "true";
-      const updated = yield* setDomainPaused(env, site, paused);
-      let notice = "";
+    const viewer: DashboardViewer | null =
+      session === null
+        ? null
+        : { isAdmin: session.isAdmin, userId: session.userId };
 
-      if (updated) {
-        notice = paused ? "paused" : "resumed";
-      }
+    const launched = yield* launchExperiment(
+      env,
+      {
+        originalCopy: body.get("originalCopy") ?? "",
+        path: body.get("path") ?? "/",
+        selector: body.get("selector") ?? "",
+        siteHost: site,
+        title: body.get("title") ?? "",
+        variantCopy: body.get("variantCopy") ?? "",
+      },
+      viewer
+    );
 
-      return redirectToApp(site, notice);
-    }
-
-    if (pathname === "/app/actions/stop") {
-      const testId = body.get("testId") ?? "";
-      const stopped = yield* stopExperiment(env, testId, site);
-      let notice = "";
-
-      if (stopped) {
-        notice = "stopped";
-      }
-
-      return redirectToApp(site, notice);
-    }
-
-    if (pathname === "/app/actions/promote") {
-      const testId = body.get("testId") ?? "";
-      const promoted = yield* promoteExperimentWinner(env, testId, site);
-      let notice = "";
-
-      if (promoted) {
-        notice = "promoted";
-      }
-
-      return redirectToApp(site, notice);
-    }
-
-    if (pathname === "/app/actions/site") {
-      const rawSite = body.get("site-url") ?? site;
-      const ownerId = session?.userId ?? null;
-      const hostname = yield* registerSiteDomain(env, rawSite, ownerId);
-
-      if (hostname === null) {
-        return redirectToApp(site, "");
-      }
-
-      return redirectToApp(hostname, "added");
-    }
-
-    return textResponse("Not found", 404);
+    return redirectToApp(site, launched ? "launched" : "");
   }
 );
+
+const handleVerifySnippetAction = Effect.fn("website.verifySnippetAction")(
+  function* handleVerifySnippetAction(body: URLSearchParams) {
+    const site = body.get("site") ?? "";
+    const verified = yield* verifyLiveSnippet(site);
+    const notice = verified ? "snippet_ok" : "snippet_missing";
+
+    return redirectToApp(site, notice);
+  }
+);
+
+const runDashboardAction = (
+  env: CloudflareWorkerEnv | null,
+  pathname: string,
+  body: URLSearchParams,
+  session: AuthenticatedSession | null
+): Effect.Effect<Response> =>
+  Match.value(pathname).pipe(
+    Match.when("/app/actions/pause", () => handlePauseAction(env, body)),
+    Match.when("/app/actions/stop", () => handleStopAction(env, body)),
+    Match.when("/app/actions/promote", () => handlePromoteAction(env, body)),
+    Match.when("/app/actions/site", () => handleSiteAction(env, body, session)),
+    Match.when("/app/actions/launch", () =>
+      handleLaunchAction(env, body, session)
+    ),
+    Match.when("/app/actions/verify-snippet", () =>
+      handleVerifySnippetAction(body)
+    ),
+    Match.orElse(() => Effect.succeed(textResponse("Not found", 404)))
+  );
 
 const actionResponse = Effect.fn("website.action")(function* actionResponse(
   request: Request,

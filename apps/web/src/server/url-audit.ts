@@ -501,3 +501,42 @@ export const runLiveUrlAudit = (
 
     return auditHtmlDocument(safeUrl, html);
   });
+
+export const hasEdgeSnippet = (html: string): boolean => {
+  const lowered = html.toLowerCase();
+
+  return (
+    lowered.includes("api/sdk.js") || lowered.includes("endlesstesting.ai")
+  );
+};
+
+export const verifyLiveSnippet = (
+  siteHost: string,
+  fetchHtml: (url: string) => Effect.Effect<string | null> = fetchPublicHtml
+): Effect.Effect<boolean> =>
+  Effect.gen(function* verifyLiveSnippetEffect() {
+    const trimmed = siteHost.trim();
+
+    if (trimmed.length === 0) {
+      return false;
+    }
+
+    const candidate = trimmed.includes("://")
+      ? trimmed
+      : `https://${trimmed}/`;
+
+    const safeUrl = isSafePublicAuditUrl(candidate);
+
+    if (safeUrl === null) {
+      return false;
+    }
+
+    const { hostname } = new URL(safeUrl);
+    const html = yield* fetchHtml(`https://${hostname}/`);
+
+    if (html === null || html.length === 0) {
+      return false;
+    }
+
+    return hasEdgeSnippet(html);
+  });

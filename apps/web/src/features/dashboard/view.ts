@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html";
 
 import { Message } from "../../client/dashboard/message.js";
 import type {
+  DailyConversionPointValue,
   DashboardModelValue,
   DashboardPropsValue,
   DashboardStatusValue,
@@ -166,6 +167,36 @@ const navButton = (
     .on("click", Message.SelectedView({ view: target }))
     .children(label);
 
+const siteSwitcher = (h: DashboardHtml, props: DashboardPropsValue) => {
+  const sites = props.sites ?? [];
+
+  if (sites.length <= 1) {
+    return h.p
+      .attrs({ class: dashboardStyles.sitePill, title: props.siteHost })
+      .children(props.siteHost);
+  }
+
+  return h.nav
+    .attrs({ "aria-label": "Sites", class: dashboardStyles.siteList })
+    .children(
+      sites.map((site) => {
+        const active = site === props.siteHost;
+
+        return h.a
+          .key(site)
+          .attrs({
+            "aria-current": active ? "true" : "false",
+            class: active
+              ? dashboardStyles.siteLinkActive
+              : dashboardStyles.siteLink,
+            href: `?site=${encodeURIComponent(site)}`,
+            title: site,
+          })
+          .children(site);
+      })
+    );
+};
+
 const brandBlock = (h: DashboardHtml, props: DashboardPropsValue) =>
   h.div
     .class(dashboardStyles.brandGroup)
@@ -178,9 +209,7 @@ const brandBlock = (h: DashboardHtml, props: DashboardPropsValue) =>
             .children("ET"),
           h.p.class(dashboardStyles.brand).children("Endless Testing")
         ),
-      h.p
-        .attrs({ class: dashboardStyles.sitePill, title: props.siteHost })
-        .children(props.siteHost)
+      siteSwitcher(h, props)
     );
 
 const statusIndicator = (h: DashboardHtml, model: DashboardModelValue) => {
@@ -486,9 +515,139 @@ const comparison = (h: DashboardHtml, experiment: ExperimentSummaryValue) =>
     .class(dashboardStyles.comparison)
     .children(beforeCard(h, experiment), afterCard(h, experiment));
 
+const CHART_WIDTH = 420;
+
+const CHART_HEIGHT = 120;
+
+const CHART_PAD_X = 12;
+
+const CHART_PAD_TOP = 12;
+
+const CHART_PAD_BOTTOM = 16;
+
+const roundCoord = (value: number): number => Math.round(value * 10) / 10;
+
+const getControlRate = (point: DailyConversionPointValue): number =>
+  point.controlRate;
+
+const getVariantRate = (point: DailyConversionPointValue): number =>
+  point.variantRate;
+
+const maxTrendRate = (points: readonly DailyConversionPointValue[]): number => {
+  let highest = 1;
+
+  for (const point of points) {
+    if (point.controlRate > highest) {
+      highest = point.controlRate;
+    }
+
+    if (point.variantRate > highest) {
+      highest = point.variantRate;
+    }
+  }
+
+  return highest;
+};
+
+const trendLinePath = (
+  points: readonly DailyConversionPointValue[],
+  maxRate: number,
+  selectRate: (point: DailyConversionPointValue) => number
+): string => {
+  const innerWidth = CHART_WIDTH - CHART_PAD_X * 2;
+  const innerHeight = CHART_HEIGHT - CHART_PAD_TOP - CHART_PAD_BOTTOM;
+  const baselineY = CHART_HEIGHT - CHART_PAD_BOTTOM;
+  const denominator = Math.max(1, points.length - 1);
+  const commands: string[] = [];
+
+  for (const [index, point] of points.entries()) {
+    const x = roundCoord(CHART_PAD_X + (index / denominator) * innerWidth);
+    const clampedRate = Math.max(0, selectRate(point));
+    const y = roundCoord(baselineY - (clampedRate / maxRate) * innerHeight);
+    const prefix = index === 0 ? "M" : "L";
+
+    commands.push(`${prefix} ${x} ${y}`);
+  }
+
+  return commands.join(" ");
+};
+
+const dailyTrendChart = (
+  h: DashboardHtml,
+  selected: ExperimentSummaryValue
+) => {
+  const points = selected.dailyTrend ?? [];
+
+  if (points.length < 2) {
+    return h.p
+      .class(dashboardStyles.visitor)
+      .children("Collecting daily trend data");
+  }
+
+  const maxRate = maxTrendRate(points);
+  const controlPath = trendLinePath(points, maxRate, getControlRate);
+  const variantPath = trendLinePath(points, maxRate, getVariantRate);
+  const firstDay = points.at(0)?.day ?? "";
+  const lastDay = points.at(-1)?.day ?? "";
+  const innerHeight = CHART_HEIGHT - CHART_PAD_TOP - CHART_PAD_BOTTOM;
+  const baselineY = String(CHART_HEIGHT - CHART_PAD_BOTTOM);
+  const midY = String(roundCoord(CHART_PAD_TOP + innerHeight / 2));
+  const xStart = String(CHART_PAD_X);
+  const xEnd = String(CHART_WIDTH - CHART_PAD_X);
+
+  return h.div.class(dashboardStyles.fieldGroup).children(
+    h.el("svg")
+      .attrs({
+        "aria-label": "Daily conversion rate trend",
+        class: dashboardStyles.chart,
+        role: "img",
+        viewBox: `0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`,
+      })
+      .children(
+        h.el("line").attrs({
+          class: dashboardStyles.chartAxis,
+          "stroke-dasharray": "2 4",
+          "stroke-width": "1",
+          x1: xStart,
+          x2: xEnd,
+          y1: midY,
+          y2: midY,
+        }),
+        h.el("line").attrs({
+          class: dashboardStyles.chartAxis,
+          "stroke-width": "1",
+          x1: xStart,
+          x2: xEnd,
+          y1: baselineY,
+          y2: baselineY,
+        }),
+        h.el("path").attrs({
+          class: dashboardStyles.chartOriginal,
+          d: controlPath,
+          "stroke-dasharray": "4 4",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        }),
+        h.el("path").attrs({
+          class: dashboardStyles.chartVariant,
+          d: variantPath,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        })
+      ),
+    h.div
+      .class(dashboardStyles.rowMeta)
+      .children(
+        h.span.children(`${firstDay} – ${lastDay}`),
+        h.span.children("Control (dashed) · Variant (solid)")
+      )
+  );
+};
+
 const telemetryCard = (h: DashboardHtml, selected: ExperimentSummaryValue) => {
   const confidenceSummary = `${countLabel(selected.visitors)} observed visitors · ${selected.confidencePct}% Bayesian confidence`;
   const ratesSummary = `Original ${selected.originalRate}% · Variant ${selected.variantRate}%`;
+  const safetyTelemetryLabel = `${selected.jsErrors ?? 0} JS errors · ${selected.clsSpikes ?? 0} CLS spikes`;
 
   return h.section
     .class(dashboardStyles.card)
@@ -499,11 +658,19 @@ const telemetryCard = (h: DashboardHtml, selected: ExperimentSummaryValue) => {
           h.h2
             .class(dashboardStyles.comparisonLabel)
             .children("Conversion rate"),
-          h.span
-            .class(dashboardStyles.safetyBadge)
-            .children("Safety constitution active · Kill switch live")
+          h.div
+            .class(dashboardStyles.comparisonPills)
+            .children(
+              h.span
+                .class(dashboardStyles.safetyBadge)
+                .children("Safety constitution active · Kill switch live"),
+              h.span
+                .class(dashboardStyles.countPill)
+                .children(safetyTelemetryLabel)
+            )
         ),
       confidenceMeter(h, selected, true),
+      dailyTrendChart(h, selected),
       h.div
         .class(dashboardStyles.rowMeta)
         .children(
@@ -646,8 +813,11 @@ const installCard = (
   h: DashboardHtml,
   props: DashboardPropsValue,
   model: DashboardModelValue
-) =>
-  h.section
+) => {
+  const normalized = normalizeSetupHost(model.setupUrl);
+  const targetSite = normalized.length > 0 ? normalized : props.siteHost;
+
+  return h.section
     .class(dashboardStyles.card)
     .children(
       h.div
@@ -663,7 +833,113 @@ const installCard = (
         .children(
           "Paste inside the document head. Sticky edge allocations serve without layout shift."
         ),
-      h.pre.class(dashboardStyles.snippet).children(snippetFor(props, model))
+      h.pre.class(dashboardStyles.snippet).children(snippetFor(props, model)),
+      h.form
+        .attrs({ action: "/app/actions/verify-snippet", method: "post" })
+        .children(
+          hiddenField(h, "site", targetSite),
+          h.button
+            .attrs({ class: dashboardStyles.secondary, type: "submit" })
+            .children("Verify snippet live")
+        )
+    );
+};
+
+interface LaunchFieldOptions {
+  readonly defaultValue?: string;
+  readonly id: string;
+  readonly label: string;
+  readonly name: string;
+  readonly placeholder: string;
+}
+
+const launchField = (h: DashboardHtml, options: LaunchFieldOptions) => {
+  const input = h.input.attrs({
+    class: dashboardStyles.input,
+    id: options.id,
+    name: options.name,
+    placeholder: options.placeholder,
+    required: "required",
+    type: "text",
+  });
+
+  const control =
+    options.defaultValue !== undefined && options.defaultValue.length > 0
+      ? input.value(options.defaultValue)
+      : input;
+
+  return h.div
+    .class(dashboardStyles.fieldGroup)
+    .children(
+      h.label
+        .attrs({ class: dashboardStyles.fieldLabel, for: options.id })
+        .children(options.label),
+      control
+    );
+};
+
+const launchTestCard = (h: DashboardHtml, props: DashboardPropsValue) =>
+  h.section
+    .class(dashboardStyles.card)
+    .children(
+      h.div
+        .class(dashboardStyles.cardHeader)
+        .children(
+          h.h2.class(dashboardStyles.cardTitle).children("Launch a new test"),
+          h.span.class(dashboardStyles.countPill).children(props.siteHost)
+        ),
+      h.p
+        .class(dashboardStyles.eyebrow)
+        .children(
+          "Start a live copy test immediately. Traffic splits 50/50 with Thompson Sampling."
+        ),
+      h.form
+        .attrs({
+          action: "/app/actions/launch",
+          class: dashboardStyles.form,
+          method: "post",
+        })
+        .children(
+          hiddenField(h, "site", props.siteHost),
+          h.div.class(dashboardStyles.fieldRow).children(
+            launchField(h, {
+              id: "launch-title",
+              label: "Title",
+              name: "title",
+              placeholder: "Hero headline test",
+            }),
+            launchField(h, {
+              defaultValue: "/",
+              id: "launch-path",
+              label: "Page path",
+              name: "path",
+              placeholder: "/",
+            })
+          ),
+          launchField(h, {
+            id: "launch-selector",
+            label: "CSS selector",
+            name: "selector",
+            placeholder: "h1 or a.banner",
+          }),
+          h.div.class(dashboardStyles.fieldRow).children(
+            launchField(h, {
+              id: "launch-original",
+              label: "Original copy",
+              name: "originalCopy",
+              placeholder: "Current page copy",
+            }),
+            launchField(h, {
+              id: "launch-variant",
+              label: "Variant copy",
+              name: "variantCopy",
+              placeholder: "New variant copy",
+            })
+          ),
+          h.button
+            .attrs({ class: dashboardStyles.primary, type: "submit" })
+            .children("Launch test")
+        )
     );
 
 const setup = (
@@ -685,7 +961,8 @@ const setup = (
       ...actionNotice(h, model),
       h.div
         .class(dashboardStyles.setupGrid)
-        .children(registerSiteCard(h, model), installCard(h, props, model))
+        .children(registerSiteCard(h, model), installCard(h, props, model)),
+      launchTestCard(h, props)
     );
 
 const body = (

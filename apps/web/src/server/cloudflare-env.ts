@@ -9,6 +9,7 @@ import { decideBayesianTest } from "@endless-testing/core/autonomous";
 import { Data, DateTime, Effect, Match, Option, Random, Schema } from "effect";
 
 import type {
+  DailyConversionPointValue,
   DashboardPropsValue,
   DashboardStatusValue,
   ExperimentStatusValue,
@@ -68,6 +69,15 @@ export interface DashboardViewer {
   readonly userId: string;
 }
 
+export interface LaunchExperimentInput {
+  readonly originalCopy: string;
+  readonly path?: string;
+  readonly selector: string;
+  readonly siteHost: string;
+  readonly title: string;
+  readonly variantCopy: string;
+}
+
 class CloudflareBindingError extends Data.TaggedError(
   "CloudflareBindingError"
 )<{
@@ -120,6 +130,18 @@ const CountRowSchema = Schema.Struct({
   cnt: Schema.NullOr(Schema.Finite),
 });
 
+const DailyEventRowSchema = Schema.Struct({
+  cnt: Schema.NullOr(Schema.Finite),
+  day: Schema.NullOr(Schema.String),
+  event_type: Schema.String,
+  variant_id: Schema.NullOr(Schema.String),
+});
+
+const TelemetryCountRowSchema = Schema.Struct({
+  cnt: Schema.NullOr(Schema.Finite),
+  event_type: Schema.String,
+});
+
 type DomainRow = typeof DomainRowSchema.Type;
 
 type TestRunRow = typeof TestRunRowSchema.Type;
@@ -129,6 +151,10 @@ type TestRow = typeof TestRowSchema.Type;
 type VariantRow = typeof VariantRowSchema.Type;
 
 type CountRow = typeof CountRowSchema.Type;
+
+type DailyEventRow = typeof DailyEventRowSchema.Type;
+
+type TelemetryCountRow = typeof TelemetryCountRowSchema.Type;
 
 type OwnerRow = typeof OwnerRowSchema.Type;
 
@@ -243,6 +269,10 @@ const CachedSnapshotJson = Schema.fromJsonString(
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
+const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+
+const MAX_DAILY_TREND_POINTS = 14;
+
 const MIN_LIFT_VISITORS = 20;
 
 const MAX_RECENT_TESTS = 8;
@@ -256,6 +286,21 @@ const DOMAINS_QUERY =
 
 const TEST_OWNER_QUERY =
   "SELECT d.owner_id FROM domains d JOIN test_runs r ON r.domain_id = d.id JOIN tests t ON t.run_id = r.id WHERE t.id = ? LIMIT 1";
+
+const DAILY_TREND_QUERY =
+  "SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS day, variant_id, event_type, COUNT(*) AS cnt FROM analytics_events WHERE test_id = ? AND created_at >= ? AND event_type IN ('impression', 'conversion', 'click') GROUP BY day, variant_id, event_type ORDER BY day ASC";
+
+const TELEMETRY_COUNTS_QUERY =
+  "SELECT event_type, COUNT(*) AS cnt FROM analytics_events WHERE test_id = ? AND event_type IN ('js_error', 'cls_spike') GROUP BY event_type";
+
+const INSERT_TEST_RUN_QUERY =
+  "INSERT INTO test_runs (id, domain_id, url, name, status, run_short_code, seq, human_id, next_test_seq, created_at, updated_at) VALUES (?, ?, ?, ?, 'running', ?, 1, ?, 2, ?, ?)";
+
+const INSERT_TEST_QUERY =
+  "INSERT INTO tests (id, run_id, name, status, meta, traffic_percent, emergency_stop, seq_within_run, next_variant_seq, created_at, updated_at) VALUES (?, ?, ?, 'running', ?, 100, 0, 1, 3, ?, ?)";
+
+const INSERT_VARIANT_QUERY =
+  "INSERT INTO variants (id, test_id, name, key, is_control, weight, impressions, conversions, status, changes, claim_safety_flags, requires_review, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 50, 0, 0, 'running', ?, '[]', 0, ?, ?)";
 
 const readAll = (
   statement: CloudflareD1PreparedStatement,
@@ -342,6 +387,28 @@ const queryCount = (
         Effect.mapError(() => new CloudflareBindingError({ operation }))
       );
     })
+  );
+
+const queryDailyEvents = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<readonly DailyEventRow[]> =>
+  readAll(statement, operation).pipe(
+    Effect.flatMap((rows) =>
+      Schema.decodeUnknownEffect(Schema.Array(DailyEventRowSchema))(rows)
+    ),
+    Effect.orElseSucceed((): readonly DailyEventRow[] => [])
+  );
+
+const queryTelemetryCounts = (
+  statement: CloudflareD1PreparedStatement,
+  operation: string
+): Effect.Effect<readonly TelemetryCountRow[]> =>
+  readAll(statement, operation).pipe(
+    Effect.flatMap((rows) =>
+      Schema.decodeUnknownEffect(Schema.Array(TelemetryCountRowSchema))(rows)
+    ),
+    Effect.orElseSucceed((): readonly TelemetryCountRow[] => [])
   );
 
 const executeRun = (
@@ -798,9 +865,128 @@ const formatLiftLabel = (
   return status === "testing" ? "Collecting" : "0.0%";
 };
 
+interface DayBucket {
+  controlConversions: number;
+  controlImpressions: number;
+  variantConversions: number;
+  variantImpressions: number;
+}
+
+interface TelemetryTotals {
+  readonly clsSpikes: number;
+  readonly jsErrors: number;
+}
+
+const emptyDayBucket = (): DayBucket => ({
+  controlConversions: 0,
+  controlImpressions: 0,
+  variantConversions: 0,
+  variantImpressions: 0,
+});
+
+const recordDayBucketEvent = (
+  bucket: DayBucket,
+  row: DailyEventRow,
+  controlId: string,
+  treatmentId: string
+): void => {
+  const count = toSafeCount(row.cnt);
+
+  if (count === 0) {
+    return;
+  }
+
+  const isConversion =
+    row.event_type === "conversion" || row.event_type === "click";
+
+  if (row.variant_id === controlId) {
+    if (row.event_type === "impression") {
+      bucket.controlImpressions += count;
+    } else if (isConversion) {
+      bucket.controlConversions += count;
+    }
+
+    return;
+  }
+
+  if (row.variant_id === treatmentId) {
+    if (row.event_type === "impression") {
+      bucket.variantImpressions += count;
+    } else if (isConversion) {
+      bucket.variantConversions += count;
+    }
+  }
+};
+
+const buildDailyTrend = (
+  rows: readonly DailyEventRow[],
+  controlId: string,
+  treatmentId: string
+): readonly DailyConversionPointValue[] => {
+  const buckets = new Map<string, DayBucket>();
+
+  for (const row of rows) {
+    const day = row.day?.trim() ?? "";
+
+    if (day.length > 0) {
+      const existing = buckets.get(day) ?? emptyDayBucket();
+
+      recordDayBucketEvent(existing, row, controlId, treatmentId);
+      buckets.set(day, existing);
+    }
+  }
+
+  const sortedDays = [...buckets.keys()]
+    .toSorted((left, right) => left.localeCompare(right))
+    .slice(-MAX_DAILY_TREND_POINTS);
+
+  const points: DailyConversionPointValue[] = [];
+
+  for (const day of sortedDays) {
+    const bucket = buckets.get(day);
+
+    if (bucket !== undefined) {
+      points.push({
+        controlRate: conversionRatePct(
+          bucket.controlImpressions,
+          bucket.controlConversions
+        ),
+        day,
+        variantRate: conversionRatePct(
+          bucket.variantImpressions,
+          bucket.variantConversions
+        ),
+      });
+    }
+  }
+
+  return points;
+};
+
+const summarizeTelemetryCounts = (
+  rows: readonly TelemetryCountRow[]
+): TelemetryTotals => {
+  let jsErrors = 0;
+  let clsSpikes = 0;
+
+  for (const row of rows) {
+    const count = toSafeCount(row.cnt);
+
+    if (row.event_type === "js_error") {
+      jsErrors += count;
+    } else if (row.event_type === "cls_spike") {
+      clsSpikes += count;
+    }
+  }
+
+  return { clsSpikes, jsErrors };
+};
+
 const buildExperimentSummary = (
   testRow: TestRow,
-  variants: readonly VariantRow[]
+  variants: readonly VariantRow[],
+  dailyRows: readonly DailyEventRow[] = [],
+  telemetryRows: readonly TelemetryCountRow[] = []
 ): ExperimentSummaryValue | null => {
   const [first] = variants;
 
@@ -851,11 +1037,15 @@ const buildExperimentSummary = (
   const status = mapExperimentStatus(testRow.status);
   const originalCopy = stripVariantLabelPrefix(control.name);
   const variantCopy = extractVariantCopy(treatment);
+  const dailyTrend = buildDailyTrend(dailyRows, control.id, treatment.id);
+  const telemetry = summarizeTelemetryCounts(telemetryRows);
 
-  return {
+  let summary: ExperimentSummaryValue = {
     bakeDiff: `- ${originalCopy}\n+ ${variantCopy}`,
+    clsSpikes: telemetry.clsSpikes,
     confidencePct,
     id: testRow.id,
+    jsErrors: telemetry.jsErrors,
     liftLabel: formatLiftLabel(originalRate, variantRate, visitors, status),
     originalCopy,
     originalRate,
@@ -866,6 +1056,12 @@ const buildExperimentSummary = (
     variantRate,
     visitors,
   };
+
+  if (dailyTrend.length > 0) {
+    summary = { ...summary, dailyTrend };
+  }
+
+  return summary;
 };
 
 const pickDashboardDomain = (
@@ -937,6 +1133,22 @@ const deriveDashboardStatus = (
   return "empty";
 };
 
+const collectSites = (domains: readonly DomainRow[]): readonly string[] => {
+  const seen = new Set<string>();
+  const hosts: string[] = [];
+
+  for (const item of domains) {
+    const host = extractHostname(item.host);
+
+    if (host.length > 0 && !seen.has(host)) {
+      seen.add(host);
+      hosts.push(host);
+    }
+  }
+
+  return hosts;
+};
+
 const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
   function* loadDashboardFromD1(
     db: CloudflareD1Database,
@@ -957,6 +1169,8 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
     }
 
     const siteHost = extractHostname(domain.host);
+    const sites = collectSites(domains);
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
 
     const testRows = yield* queryTests(
       db
@@ -979,14 +1193,29 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
         "d1.dashboardVariants"
       );
 
-      const summary = buildExperimentSummary(testRow, variants);
+      const dailyRows = yield* queryDailyEvents(
+        db
+          .prepare(DAILY_TREND_QUERY)
+          .bind(testRow.id, nowMs - FOURTEEN_DAYS_MS),
+        "d1.dashboardDailyTrend"
+      );
+
+      const telemetryRows = yield* queryTelemetryCounts(
+        db.prepare(TELEMETRY_COUNTS_QUERY).bind(testRow.id),
+        "d1.dashboardTelemetryCounts"
+      );
+
+      const summary = buildExperimentSummary(
+        testRow,
+        variants,
+        dailyRows,
+        telemetryRows
+      );
 
       if (summary !== null) {
         experiments.push(summary);
       }
     }
-
-    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
 
     const weeklyRow = yield* queryCount(
       db
@@ -1011,7 +1240,7 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
         experiment.status === "winner" || experiment.status === "testing"
     );
 
-    const props: DashboardPropsValue = {
+    let props: DashboardPropsValue = {
       experiments,
       headlineLift: highlighted?.liftLabel ?? "Live",
       initialStatus: deriveDashboardStatus(
@@ -1023,13 +1252,18 @@ const loadDashboardFromD1 = Effect.fn("cloudflareEnv.loadDashboardFromD1")(
       weeklyVisitors,
     };
 
+    if (sites.length > 0) {
+      props = { ...props, sites };
+    }
+
     return props;
   }
 );
 
 const purgeSiteCache = (
   env: CloudflareWorkerEnv,
-  siteHost: string
+  siteHost: string,
+  extraUrl?: string
 ): Effect.Effect<void> => {
   const kv = env.ALLOCATION_CANDIDATES_KV;
 
@@ -1047,6 +1281,14 @@ const purgeSiteCache = (
     `alloc_candidates:v3:https://${siteHost}/`,
     `alloc_candidates:v3:https://${siteHost}`,
   ];
+
+  if (extraUrl !== undefined && extraUrl.length > 0) {
+    const extraKey = `alloc_candidates:v3:${extraUrl}`;
+
+    if (!keys.includes(extraKey)) {
+      keys.push(extraKey);
+    }
+  }
 
   return Effect.all(
     keys.map((key) =>
@@ -1261,6 +1503,188 @@ export const registerSiteDomain = (
     )
   );
 
+interface ValidatedLaunchInput {
+  readonly originalCopy: string;
+  readonly pagePath: string;
+  readonly selector: string;
+  readonly siteHost: string;
+  readonly title: string;
+  readonly variantCopy: string;
+}
+
+const normalizeExperimentPath = (rawPath: string | undefined): string => {
+  const trimmed = (rawPath ?? "").trim();
+
+  if (trimmed.length === 0 || trimmed === "/") {
+    return "/";
+  }
+
+  const withSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  const stripped = withSlash.replace(/\/+$/u, "");
+
+  return stripped.length > 0 ? stripped : "/";
+};
+
+const validateLaunchInput = (
+  input: LaunchExperimentInput
+): ValidatedLaunchInput | null => {
+  const siteHost = extractHostname(input.siteHost);
+  const title = input.title.trim();
+  const selector = input.selector.trim();
+  const originalCopy = input.originalCopy.trim();
+  const variantCopy = input.variantCopy.trim();
+
+  if (
+    siteHost.length === 0 ||
+    title.length === 0 ||
+    selector.length === 0 ||
+    originalCopy.length === 0 ||
+    variantCopy.length === 0
+  ) {
+    return null;
+  }
+
+  return {
+    originalCopy,
+    pagePath: normalizeExperimentPath(input.path),
+    selector,
+    siteHost,
+    title,
+    variantCopy,
+  };
+};
+
+const buildLaunchChangesJson = (
+  selector: string,
+  variantCopy: string
+): string =>
+  JSON.stringify([
+    {
+      applyTiming: "immediate",
+      changeType: "text",
+      enabled: true,
+      innerHtml: variantCopy,
+      once: true,
+      selector,
+      selectorType: "css",
+      sortOrder: 0,
+    },
+  ]);
+
+export const launchExperiment = (
+  env: CloudflareWorkerEnv | null,
+  input: LaunchExperimentInput,
+  viewer: DashboardViewer | null = null
+): Effect.Effect<boolean> =>
+  Effect.gen(function* launchExperimentEffect() {
+    const db = env?.DB;
+    const validated = validateLaunchInput(input);
+
+    if (env === null || db === undefined || validated === null) {
+      return false;
+    }
+
+    const domains = yield* queryDomains(
+      db.prepare(DOMAINS_QUERY),
+      "d1.launchDomains"
+    );
+
+    const domain = domains.find(
+      (candidate) => extractHostname(candidate.host) === validated.siteHost
+    );
+
+    if (domain === undefined) {
+      return false;
+    }
+
+    if (
+      viewer !== null &&
+      !isOwnerOrAdmin(domain.owner_id, viewer.userId, viewer.isAdmin)
+    ) {
+      return false;
+    }
+
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const nonce = yield* Random.nextIntBetween(100_000, 999_999);
+    const runId = `run-${nowMs}-${nonce}`;
+    const testId = `tst-${nowMs}-${nonce}`;
+    const controlId = `var-${nowMs}-${nonce}-c`;
+    const variantId = `var-${nowMs}-${nonce}-v1`;
+    const rawPageUrl = `https://${validated.siteHost}${validated.pagePath}`;
+    const pageUrl = normalizePageUrl(rawPageUrl) ?? rawPageUrl;
+    const metaJson = JSON.stringify({ targetSelector: validated.selector });
+
+    const changesJson = buildLaunchChangesJson(
+      validated.selector,
+      validated.variantCopy
+    );
+
+    yield* executeRun(
+      db
+        .prepare(INSERT_TEST_RUN_QUERY)
+        .bind(
+          runId,
+          domain.id,
+          pageUrl,
+          validated.title,
+          `r${nonce}`,
+          runId,
+          nowMs,
+          nowMs
+        ),
+      "d1.launchRun"
+    );
+
+    yield* executeRun(
+      db
+        .prepare(INSERT_TEST_QUERY)
+        .bind(testId, runId, validated.title, metaJson, nowMs, nowMs),
+      "d1.launchTest"
+    );
+
+    yield* executeRun(
+      db
+        .prepare(INSERT_VARIANT_QUERY)
+        .bind(
+          controlId,
+          testId,
+          `Control: ${validated.originalCopy}`,
+          "control",
+          1,
+          "[]",
+          nowMs,
+          nowMs
+        ),
+      "d1.launchControlVariant"
+    );
+
+    yield* executeRun(
+      db
+        .prepare(INSERT_VARIANT_QUERY)
+        .bind(
+          variantId,
+          testId,
+          `V1: ${validated.variantCopy}`,
+          "v1",
+          0,
+          changesJson,
+          nowMs,
+          nowMs
+        ),
+      "d1.launchTreatmentVariant"
+    );
+
+    yield* purgeSiteCache(env, validated.siteHost, pageUrl);
+
+    return true;
+  }).pipe(
+    Effect.catchTag("CloudflareBindingError", (failure) =>
+      Effect.logWarning(
+        `Cloudflare launch write failed (${failure.operation})`
+      ).pipe(Effect.as(false))
+    )
+  );
+
 export const canManageSite = (
   env: CloudflareWorkerEnv | null,
   siteHost: string,
@@ -1443,6 +1867,12 @@ const noticeCopy = (notice: string | null): string =>
       "added",
       () =>
         "Site registered. Install the script below to start collecting live traffic."
+    ),
+    Match.when("launched", () => "Launched new experiment."),
+    Match.when("snippet_ok", () => "Edge snippet verified live."),
+    Match.when(
+      "snippet_missing",
+      () => "Edge snippet not found on homepage yet."
     ),
     Match.orElse(() => "")
   );

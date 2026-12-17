@@ -8,6 +8,7 @@ import { Effect } from "effect";
 
 import {
   createCloudflareEdgeApiDeps,
+  launchExperiment,
   loadLiveDashboardProps,
   promoteExperimentWinner,
   registerSiteDomain,
@@ -29,6 +30,7 @@ interface DomainRow {
   readonly id: string;
   readonly kill_switch_active: number;
   readonly name: string;
+  readonly owner_id?: string | null;
 }
 
 interface TestRunRow {
@@ -63,6 +65,18 @@ interface CountRow {
   readonly cnt: number;
 }
 
+interface DailyEventRow {
+  readonly cnt: number;
+  readonly day: string;
+  readonly event_type: string;
+  readonly variant_id: string;
+}
+
+interface TelemetryCountRow {
+  readonly cnt: number;
+  readonly event_type: string;
+}
+
 interface RecordedStatement {
   readonly query: string;
   readonly values: readonly unknown[];
@@ -79,7 +93,14 @@ interface MockOverrides {
   readonly rowsForQuery?: (query: string) => readonly StatementRow[];
 }
 
-type StatementRow = DomainRow | TestRunRow | TestRow | VariantRow | CountRow;
+type StatementRow =
+  | DomainRow
+  | TestRunRow
+  | TestRow
+  | VariantRow
+  | CountRow
+  | DailyEventRow
+  | TelemetryCountRow;
 
 const SITE_HOST = "valentinyeo.com";
 
@@ -602,5 +623,215 @@ it.effect("the scheduled evaluator promotes running tests", () =>
     ]);
     expect(testUpdate?.values).toStrictEqual([expect.any(Number), TEST_ID]);
     expect(recorder.deleted).toHaveLength(2);
+  })
+);
+
+const trendRowsForQuery = (query: string): readonly StatementRow[] => {
+  if (query.includes("FROM domains")) {
+    return [
+      domainRow(false),
+      {
+        host: "https://second.example.net/",
+        id: "domain-2",
+        kill_switch_active: 0,
+        name: "Second",
+      },
+    ];
+  }
+
+  if (query.includes("FROM tests")) {
+    return [experimentRow()];
+  }
+
+  if (query.includes("FROM variants")) {
+    return variantRows();
+  }
+
+  if (query.includes("GROUP BY day")) {
+    return [
+      {
+        cnt: 50,
+        day: "2026-12-15",
+        event_type: "impression",
+        variant_id: "variant-control",
+      },
+      {
+        cnt: 4,
+        day: "2026-12-15",
+        event_type: "conversion",
+        variant_id: "variant-control",
+      },
+      {
+        cnt: 50,
+        day: "2026-12-15",
+        event_type: "impression",
+        variant_id: "variant-v1",
+      },
+      {
+        cnt: 6,
+        day: "2026-12-15",
+        event_type: "conversion",
+        variant_id: "variant-v1",
+      },
+      {
+        cnt: 100,
+        day: "2026-12-16",
+        event_type: "impression",
+        variant_id: "variant-control",
+      },
+      {
+        cnt: 10,
+        day: "2026-12-16",
+        event_type: "conversion",
+        variant_id: "variant-control",
+      },
+      {
+        cnt: 100,
+        day: "2026-12-16",
+        event_type: "impression",
+        variant_id: "variant-v1",
+      },
+      {
+        cnt: 15,
+        day: "2026-12-16",
+        event_type: "click",
+        variant_id: "variant-v1",
+      },
+    ];
+  }
+
+  if (query.includes("GROUP BY event_type")) {
+    return [
+      { cnt: 2, event_type: "js_error" },
+      { cnt: 1, event_type: "cls_spike" },
+    ];
+  }
+
+  if (query.includes("FROM analytics_events")) {
+    return [{ cnt: 300 }];
+  }
+
+  return [];
+};
+
+it.effect(
+  "aggregates real daily conversion trend, telemetry counts, and accessible sites",
+  () =>
+    Effect.gen(function* dailyTrendAndTelemetry() {
+      const mocked = mockEnvironment(false, {
+        rowsForQuery: trendRowsForQuery,
+      });
+
+      const props = yield* loadLiveDashboardProps(mocked.env, SITE_HOST);
+      const [first] = props.experiments;
+
+      expect(props.sites).toStrictEqual([SITE_HOST, "second.example.net"]);
+      expect(first?.jsErrors).toBe(2);
+      expect(first?.clsSpikes).toBe(1);
+      expect(first?.dailyTrend).toStrictEqual([
+        { controlRate: 8, day: "2026-12-15", variantRate: 12 },
+        { controlRate: 10, day: "2026-12-16", variantRate: 15 },
+      ]);
+
+      const emptyTrend = yield* loadLiveDashboardProps(
+        mockEnvironment().env,
+        SITE_HOST
+      );
+
+      expect(emptyTrend.experiments[0]?.dailyTrend).toBeUndefined();
+      expect(emptyTrend.experiments[0]?.jsErrors).toBe(0);
+      expect(emptyTrend.experiments[0]?.clsSpikes).toBe(0);
+    })
+);
+
+const ownedDomainRowsForQuery = (query: string): readonly StatementRow[] => {
+  if (query.includes("FROM domains")) {
+    return [{ ...domainRow(false), owner_id: "user-owner" }];
+  }
+
+  return [];
+};
+
+it.effect(
+  "launching an experiment inserts run, test, variants and purges kv",
+  () =>
+    Effect.gen(function* launchNewTest() {
+      const recorder = kvRecorder();
+
+      const mocked = mockEnvironment(false, {
+        kv: recorder.kv,
+        rowsForQuery: ownedDomainRowsForQuery,
+      });
+
+      const launched = yield* launchExperiment(
+        mocked.env,
+        {
+          originalCopy: "Simple pricing",
+          path: "/pricing",
+          selector: "h1",
+          siteHost: SITE_HOST,
+          title: "Pricing hero",
+          variantCopy: "Pricing that pays for itself",
+        },
+        { isAdmin: false, userId: "user-owner" }
+      );
+
+      expect(launched).toBe(true);
+      expect(countOf(mocked.statements, "INSERT INTO test_runs")).toBe(1);
+      expect(countOf(mocked.statements, "INSERT INTO tests")).toBe(1);
+      expect(countOf(mocked.statements, "INSERT INTO variants")).toBe(2);
+      expect(recorder.deleted).toStrictEqual([
+        CACHED_SNAPSHOT_KEY,
+        `alloc_candidates:v3:https://${SITE_HOST}`,
+        `alloc_candidates:v3:https://${SITE_HOST}/pricing`,
+      ]);
+
+      const treatmentInsert = mocked.statements.find(
+        (statement) =>
+          statement.query.includes("INSERT INTO variants") &&
+          statement.values.includes("v1")
+      );
+
+      expect(treatmentInsert?.values[5]).toContain(
+        "Pricing that pays for itself"
+      );
+    })
+);
+
+it.effect("launching rejects empty fields and unauthorized viewers", () =>
+  Effect.gen(function* rejectInvalidLaunch() {
+    const mocked = mockEnvironment(false, {
+      rowsForQuery: ownedDomainRowsForQuery,
+    });
+
+    const missingTitle = yield* launchExperiment(
+      mocked.env,
+      {
+        originalCopy: "Old",
+        path: "/",
+        selector: "h1",
+        siteHost: SITE_HOST,
+        title: "   ",
+        variantCopy: "New",
+      },
+      { isAdmin: false, userId: "user-owner" }
+    );
+
+    const wrongOwner = yield* launchExperiment(
+      mocked.env,
+      {
+        originalCopy: "Old",
+        path: "/",
+        selector: "h1",
+        siteHost: SITE_HOST,
+        title: "Hero",
+        variantCopy: "New",
+      },
+      { isAdmin: false, userId: "user-stranger" }
+    );
+
+    expect(missingTitle).toBe(false);
+    expect(wrongOwner).toBe(false);
+    expect(countOf(mocked.statements, "INSERT INTO")).toBe(0);
   })
 );

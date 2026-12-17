@@ -35,6 +35,10 @@ export const dashboardStyles = {
   card: "grid min-w-0 content-start gap-4 rounded-xl border border-rule bg-surface-raised p-5 shadow-card sm:p-6",
   cardHeader: "flex flex-wrap items-center justify-between gap-2",
   cardTitle: "m-0 text-sm font-semibold tracking-tight text-foreground",
+  chart: "block h-28 w-full overflow-visible",
+  chartAxis: "stroke-rule",
+  chartOriginal: "fill-none stroke-rule-strong stroke-2",
+  chartVariant: "fill-none stroke-primary stroke-2",
   comparison: "grid gap-4 md:grid-cols-2",
   comparisonAfter:
     "grid min-w-0 content-start overflow-hidden rounded-xl border border-rule bg-surface-raised shadow-card",
@@ -61,6 +65,7 @@ export const dashboardStyles = {
   eyebrow: "m-0 text-sm text-muted-foreground et-wrap-anywhere",
   fieldGroup: "grid gap-1.5",
   fieldLabel: "text-sm font-medium text-foreground",
+  fieldRow: "grid gap-4 sm:grid-cols-2",
   form: "grid gap-4",
   input: `w-full rounded-lg border border-rule-strong bg-canvas px-3.5 py-2.5 text-foreground shadow-card ${focus}`,
   kpiCard:
@@ -109,6 +114,10 @@ export const dashboardStyles = {
   sectionHeader: "flex items-center justify-between gap-3",
   setupGrid: "grid gap-4 lg:grid-cols-2",
   shell: "flex min-h-dvh flex-col bg-canvas text-foreground md:flex-row",
+  siteLink: `block max-w-full min-w-0 truncate rounded-md border border-transparent px-2 py-1 text-xs font-medium text-muted-foreground no-underline et-hover-surface et-hover-link ${focus} ${press}`,
+  siteLinkActive: `block max-w-full min-w-0 truncate rounded-md border border-rule bg-surface-raised px-2 py-1 text-xs font-semibold text-foreground no-underline shadow-card ${focus} ${press}`,
+  siteList:
+    "flex max-w-full min-w-0 flex-wrap gap-1 md:grid md:w-full md:gap-1",
   sitePill:
     "max-w-full min-w-0 truncate rounded-md border border-rule bg-surface-raised px-2 py-0.5 text-xs font-medium text-muted-foreground",
   snippet:

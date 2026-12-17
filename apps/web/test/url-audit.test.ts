@@ -10,6 +10,7 @@ import type { EdgeApiDeps } from "../src/server/edge-api.js";
 import {
   auditHtmlDocument,
   isSafePublicAuditUrl,
+  verifyLiveSnippet,
 } from "../src/server/url-audit.js";
 import type { UrlAuditReport } from "../src/server/url-audit.js";
 
@@ -175,4 +176,35 @@ it.effect("GET /api/tests/bake-diff exports a copy-pasteable diff", () =>
     expect(body).toContain('"ok":true');
     expect(body).toContain("\\n+ Start testing free today");
   })
+);
+
+it.effect(
+  "live snippet verification blocks private hosts and detects installed scripts",
+  () =>
+    Effect.gen(function* verifySnippet() {
+      let fetched = false;
+
+      const blocked = yield* verifyLiveSnippet("127.0.0.1", () =>
+        Effect.sync(() => {
+          fetched = true;
+
+          return '<script src="https://appbe.endlesstesting.ai/api/sdk.js"></script>';
+        })
+      );
+
+      const found = yield* verifyLiveSnippet("valentinyeo.com", () =>
+        Effect.succeed(
+          '<html><head><script async src="https://appbe.endlesstesting.ai/api/sdk.js" data-site="valentinyeo.com"></script></head></html>'
+        )
+      );
+
+      const missing = yield* verifyLiveSnippet("valentinyeo.com", () =>
+        Effect.succeed("<html><head><title>Plain site</title></head></html>")
+      );
+
+      expect(blocked).toBe(false);
+      expect(fetched).toBe(false);
+      expect(found).toBe(true);
+      expect(missing).toBe(false);
+    })
 );

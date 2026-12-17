@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
+import { handleRequest } from "../src/entry.server.js";
 import {
   canManageSite,
   loadLiveDashboardProps,
@@ -356,4 +357,104 @@ it.effect("a signed-in user never sees another tenant's dashboard", () =>
     expect(strangerView.siteHost).not.toBe(SITE_HOST);
     expect(adminView.siteHost).toBe(SITE_HOST);
   })
+);
+
+const postAction = (
+  path: string,
+  fields: Readonly<Record<string, string>>,
+  cookie?: string
+) => {
+  const headers = new Headers({
+    "Content-Type": "application/x-www-form-urlencoded",
+    Origin: "https://dash.endlesstesting.ai",
+  });
+
+  if (cookie !== undefined) {
+    headers.set("Cookie", cookie);
+  }
+
+  return new Request(`https://dash.endlesstesting.ai${path}`, {
+    body: new URLSearchParams(fields),
+    headers,
+    method: "POST",
+  });
+};
+
+it.effect("unauthenticated launch and verify-snippet actions return 401", () =>
+  Effect.gen(function* unauthenticatedActions() {
+    const env = authEnv(databaseWith({ domains: [ownedDomain] }));
+
+    const launchResponse = yield* Effect.promise(() =>
+      handleRequest(
+        postAction("/app/actions/launch", {
+          originalCopy: "Old copy",
+          path: "/",
+          selector: "h1",
+          site: SITE_HOST,
+          title: "Hero test",
+          variantCopy: "New copy",
+        }),
+        env
+      )
+    );
+
+    const verifyResponse = yield* Effect.promise(() =>
+      handleRequest(
+        postAction("/app/actions/verify-snippet", { site: SITE_HOST }),
+        env
+      )
+    );
+
+    expect(launchResponse.status).toBe(401);
+    expect(verifyResponse.status).toBe(401);
+  })
+);
+
+it.effect(
+  "non-owner authenticated launch and verify-snippet actions return 403",
+  () =>
+    Effect.gen(function* unauthorizedActions() {
+      const strangerSession: SessionRow = {
+        ...ownerSession,
+        email: "other@example.com",
+        token: "ses-other",
+        user_id: OTHER_ID,
+      };
+
+      const env = authEnv(
+        databaseWith({ domains: [ownedDomain], sessions: [strangerSession] })
+      );
+
+      const launchResponse = yield* Effect.promise(() =>
+        handleRequest(
+          postAction(
+            "/app/actions/launch",
+            {
+              originalCopy: "Old copy",
+              path: "/",
+              selector: "h1",
+              site: SITE_HOST,
+              title: "Hero test",
+              variantCopy: "New copy",
+            },
+            "et_session=ses-other"
+          ),
+          env
+        )
+      );
+
+      const verifyResponse = yield* Effect.promise(() =>
+        handleRequest(
+          postAction(
+            "/app/actions/verify-snippet",
+            { site: SITE_HOST },
+            "et_session=ses-other"
+          ),
+          env
+        )
+      );
+
+      expect(launchResponse.status).toBe(403);
+      expect(verifyResponse.status).toBe(403);
+    })
 );
