@@ -4,40 +4,164 @@
   :root {
     color-scheme: light dark;
     --accent: #ff1493;
-    --canvas: light-dark(oklch(0.985 0.003 265), oklch(0.14 0.008 265));
-    --surface: light-dark(oklch(0.967 0.004 265), oklch(0.19 0.01 265));
-    --surface-raised: light-dark(oklch(0.995 0.002 265), oklch(0.23 0.012 265));
-    --rule: light-dark(oklch(0.9 0.006 265), oklch(0.32 0.014 265));
-    --rule-strong: light-dark(oklch(0.8 0.01 265), oklch(0.42 0.018 265));
-    --text-muted: light-dark(oklch(0.46 0.015 265), oklch(0.74 0.015 265));
-    --primary: light-dark(oklch(0.52 0.19 270), oklch(0.54 0.19 270));
+    --canvas: light-dark(oklch(0.985 0.002 265), oklch(0.145 0.01 265));
+    --surface: light-dark(oklch(0.962 0.004 265), oklch(0.175 0.012 265));
+    --surface-raised: light-dark(oklch(1 0 0), oklch(0.21 0.013 265));
+    --surface-hover: light-dark(oklch(0.97 0.004 265), oklch(0.24 0.014 265));
+    --rule: light-dark(oklch(0.905 0.006 265), oklch(0.29 0.015 265));
+    --rule-strong: light-dark(oklch(0.815 0.01 265), oklch(0.39 0.018 265));
+    --ink: light-dark(oklch(0.16 0.012 265), oklch(0.95 0.006 265));
+    --text-muted: light-dark(oklch(0.45 0.015 265), oklch(0.71 0.014 265));
+    --primary: light-dark(oklch(0.49 0.175 268), oklch(0.6 0.17 268));
+    --primary-hover: light-dark(oklch(0.43 0.18 268), oklch(0.65 0.17 268));
     --on-primary: light-dark(oklch(0.99 0.002 265), oklch(0.99 0.002 265));
-    --positive: light-dark(oklch(0.44 0.12 158), oklch(0.74 0.15 158));
-    --positive-soft: light-dark(oklch(0.94 0.04 158), oklch(0.26 0.05 158));
-    --warning: light-dark(oklch(0.52 0.12 75), oklch(0.8 0.14 75));
-    --warning-soft: light-dark(oklch(0.95 0.04 75), oklch(0.3 0.05 75));
-    --danger: light-dark(oklch(0.5 0.19 25), oklch(0.68 0.19 25));
-    --danger-soft: light-dark(oklch(0.95 0.04 25), oklch(0.3 0.06 25));
-    --pressed: light-dark(#18181b, #f4f4f5);
-    --on-pressed: light-dark(#fafafa, #18181b);
+    --positive: light-dark(oklch(0.42 0.13 158), oklch(0.74 0.15 158));
+    --positive-soft: light-dark(oklch(0.95 0.035 158), oklch(0.25 0.055 158));
+    --warning: light-dark(oklch(0.48 0.13 72), oklch(0.8 0.14 75));
+    --warning-soft: light-dark(oklch(0.96 0.035 78), oklch(0.27 0.05 75));
+    --danger: light-dark(oklch(0.49 0.19 25), oklch(0.7 0.18 25));
+    --danger-soft: light-dark(oklch(0.96 0.03 25), oklch(0.27 0.06 25));
+    --pressed: light-dark(oklch(0.18 0.012 265), oklch(0.94 0.006 265));
+    --on-pressed: light-dark(oklch(0.99 0.002 265), oklch(0.16 0.012 265));
+    --shadow-tint: light-dark(oklch(0.16 0.01 265 / 6%), oklch(0 0 0 / 35%));
+    --shadow-deep: light-dark(oklch(0.16 0.01 265 / 10%), oklch(0 0 0 / 48%));
+    --elevation-card: 0 1px 2px var(--shadow-tint);
+    --elevation-hover: 0 4px 12px var(--shadow-deep);
+    --elevation-button: 0 1px 2px var(--shadow-deep);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --space-tight: 0.5rem;
     --space-small: 1rem;
     --space-section: 2rem;
   }
 
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
   html {
-    background: Canvas;
-    color: CanvasText;
-    font-family: system-ui, sans-serif;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-variant-numeric: tabular-nums;
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
   }
 
   body {
     margin: 0;
+    min-height: 100dvh;
+    background: var(--canvas);
+    color: var(--ink);
   }
 
   #root {
     display: contents;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  a {
+    touch-action: manipulation;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  pre,
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .et-safe-top {
+    padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  }
+
+  .et-wrap-anywhere {
+    overflow-wrap: anywhere;
+  }
+
+  .et-press {
+    transition-property: transform, background-color, border-color, box-shadow;
+    transition-duration: 120ms, 150ms, 150ms, 150ms;
+    transition-timing-function: var(--ease-out), ease, ease, ease;
+  }
+
+  .et-press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .et-card-press {
+    transition-property: transform, background-color, border-color, box-shadow;
+    transition-duration: 120ms, 150ms, 150ms, 150ms;
+    transition-timing-function: var(--ease-out), ease, ease, ease;
+  }
+
+  .et-card-press:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+
+  .et-hover-link {
+    transition: color 150ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .et-hover-surface:hover:not(:disabled) {
+      background-color: var(--surface-hover);
+    }
+
+    .et-hover-primary:hover:not(:disabled) {
+      background-color: var(--primary-hover);
+    }
+
+    .et-hover-card:hover:not(:disabled) {
+      border-color: var(--rule-strong);
+      box-shadow: var(--elevation-hover);
+    }
+
+    .et-hover-link:hover {
+      color: var(--ink);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .et-press,
+    .et-card-press {
+      transition-property: background-color, border-color, box-shadow;
+      transition-duration: 150ms;
+      transition-timing-function: ease;
+    }
+
+    .et-press:active:not(:disabled),
+    .et-card-press:active:not(:disabled) {
+      transform: none;
+    }
   }
 }

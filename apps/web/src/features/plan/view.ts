@@ -39,18 +39,35 @@ const heading = (h: PlanHtml, props: PlanPropsValue) =>
     );
 
 const nav = (h: PlanHtml) =>
-  h.nav
-    .attrs({ "aria-label": "Site", class: planStyles.nav })
+  h.div
+    .class(planStyles.topBar)
     .children(
-      h.a
-        .attrs({ class: planStyles.navLink, href: "/app" })
-        .children("Dashboard"),
-      h.a.attrs({ class: planStyles.navLink, href: "/docs" }).children("Docs")
+      h.div
+        .class(planStyles.brandRow)
+        .children(
+          h.span
+            .attrs({ "aria-hidden": "true", class: planStyles.brandMark })
+            .children("ET"),
+          h.p.class(planStyles.brand).children("Endless Testing")
+        ),
+      h.nav
+        .attrs({ "aria-label": "Site", class: planStyles.nav })
+        .children(
+          h.a
+            .attrs({ class: planStyles.navLink, href: "/app" })
+            .children("Dashboard"),
+          h.a
+            .attrs({ class: planStyles.navLink, href: "/docs" })
+            .children("Docs")
+        )
     );
 
 const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
   h.section
-    .attrs({ "aria-label": planCopy.pricingLabel, class: planStyles.card })
+    .attrs({
+      "aria-label": planCopy.pricingLabel,
+      class: planStyles.pricingCard,
+    })
     .children(
       h.div
         .attrs({
@@ -62,41 +79,71 @@ const pricing = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
           billingButton(h, model, "annual"),
           billingButton(h, model, "monthly")
         ),
-      h.p.class(planStyles.price).children(priceLabel(props, model.billing)),
-      h.p.class(planStyles.note).children(billingNote(props, model.billing)),
+      h.div
+        .class(planStyles.priceBlock)
+        .children(
+          h.p
+            .class(planStyles.price)
+            .children(priceLabel(props, model.billing)),
+          h.p
+            .class(planStyles.note)
+            .children(billingNote(props, model.billing))
+        ),
       h.a
         .attrs({ class: planStyles.cta, href: props.dashboardUrl })
-        .children(planCopy.ctaLabel)
+        .children(planCopy.ctaLabel),
+      h.ul
+        .class(planStyles.featureList)
+        .children(
+          h.li
+            .class(planStyles.featureItem)
+            .children("2.5 KB async edge script with zero flicker"),
+          h.li
+            .class(planStyles.featureItem)
+            .children("Bayesian confidence with automatic kill switch"),
+          h.li
+            .class(planStyles.featureItem)
+            .children("One-click winner export and commit-ready diffs")
+        )
     );
 
 const auditForm = (h: PlanHtml, props: PlanPropsValue) =>
   h.form
-    .attrs({ action: "/", class: "grid gap-tight", method: "get" })
+    .attrs({ action: "/", class: planStyles.form, method: "get" })
     .children(
       h.label
-        .attrs({ class: "text-sm font-medium", for: "audit-url" })
+        .attrs({ class: planStyles.label, for: "audit-url" })
         .children("Try a 60-second live audit"),
+      h.p
+        .class(planStyles.note)
+        .children(
+          "Enter any public URL to preview two safe copy tests and their exact code diffs."
+        ),
       h.input.attr("value", props.auditUrl ?? "").attrs({
+        autocapitalize: "none",
+        autocorrect: "off",
         class: planStyles.input,
         id: "audit-url",
+        inputmode: "url",
         name: "audit",
         placeholder: "https://valentinyeo.com",
         type: "url",
       }),
       h.button
-        .attrs({ class: planStyles.cta, type: "submit" })
+        .attrs({ class: planStyles.secondary, type: "submit" })
         .children("Preview 2 safe tests")
     );
 
 const auditProposalItem = (h: PlanHtml, proposal: PlanAuditProposalValue) =>
   h.li
-    .class("grid gap-tight")
+    .key(proposal.selector)
+    .class(planStyles.proposalCard)
     .children(
       h.p
-        .class(planStyles.note)
+        .class(planStyles.proposalTag)
         .children(`${proposal.element} (${proposal.selector})`),
       h.p
-        .class(planStyles.note)
+        .class(planStyles.proposalChange)
         .children(`${proposal.originalCopy} -> ${proposal.variantCopy}`),
       h.p.class(planStyles.note).children(proposal.rationale),
       h.pre.class(planStyles.diff).children(proposal.bakeDiff)
@@ -107,7 +154,9 @@ const auditErrorNote = (h: PlanHtml, props: PlanPropsValue) => {
     return null;
   }
 
-  return h.p.class(planStyles.note).children(props.auditError);
+  return h.p
+    .attrs({ class: planStyles.auditError, role: "alert" })
+    .children(props.auditError);
 };
 
 const auditProposalList = (h: PlanHtml, props: PlanPropsValue) => {
@@ -124,7 +173,7 @@ const auditProposalList = (h: PlanHtml, props: PlanPropsValue) => {
 
 const audit = (h: PlanHtml, props: PlanPropsValue) =>
   h.section
-    .attrs({ "aria-label": "Live URL audit", class: planStyles.card })
+    .attrs({ "aria-label": "Live URL audit", class: planStyles.auditCard })
     .children(
       auditForm(h, props),
       auditErrorNote(h, props),
@@ -137,6 +186,7 @@ export const view = (h: PlanHtml, props: PlanPropsValue, model: PlanModel) =>
     .children(
       nav(h),
       heading(h, props),
-      pricing(h, props, model),
-      audit(h, props)
+      h.div
+        .class(planStyles.columns)
+        .children(audit(h, props), pricing(h, props, model))
     );

@@ -493,17 +493,31 @@ export const clearSessionCookie = (): string =>
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
+const press =
+  "et-press cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+
 const loginStyles = {
-  button:
-    "rounded-md bg-primary px-small py-tight text-sm font-medium text-primary-foreground",
-  error: "m-0 text-sm text-foreground",
-  form: "grid gap-tight",
-  input: `rounded-md border border-rule bg-surface-raised px-small py-tight text-foreground ${focus}`,
-  label: "text-sm text-muted-foreground",
-  lead: "m-0 text-sm text-muted-foreground",
-  link: `text-sm text-muted-foreground no-underline ${focus}`,
-  page: "mx-auto grid max-w-sm gap-section p-section",
-  title: "m-0 text-2xl font-semibold tracking-tight",
+  brand: "m-0 text-sm font-semibold tracking-tight text-foreground",
+  brandMark:
+    "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground shadow-button",
+  brandRow: "flex items-center gap-2",
+  button: `w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-button et-hover-primary ${focus} ${press}`,
+  card: "grid w-full max-w-md gap-6 rounded-2xl border border-rule bg-surface-raised p-6 shadow-card sm:p-8",
+  codeInput: `w-full rounded-xl border border-rule-strong bg-canvas px-3.5 py-2.5 font-mono tracking-widest text-foreground tabular-nums shadow-card ${focus}`,
+  error:
+    "m-0 rounded-xl border border-rule bg-danger-soft px-3.5 py-2.5 text-sm font-medium text-danger",
+  field: "grid gap-1.5",
+  footer: "border-t border-rule pt-4 text-center",
+  form: "grid gap-4",
+  header: "grid gap-1.5",
+  input: `w-full rounded-xl border border-rule-strong bg-canvas px-3.5 py-2.5 text-foreground shadow-card ${focus}`,
+  label: "text-sm font-medium text-foreground",
+  lead: "m-0 text-sm leading-relaxed text-muted-foreground et-wrap-anywhere",
+  link: `inline-block rounded-md text-sm font-medium text-muted-foreground no-underline et-hover-link ${focus}`,
+  notice:
+    "m-0 rounded-xl border border-rule bg-positive-soft px-3.5 py-2.5 text-sm font-medium text-positive",
+  page: "grid min-h-dvh place-items-center bg-canvas px-4 py-10 text-foreground",
+  title: "m-0 text-2xl font-semibold tracking-tight text-foreground",
 };
 
 const escapeHtml = (value: string) =>
@@ -524,7 +538,7 @@ const messageLines = (options: LoginDocumentOptions): readonly string[] => {
 
   if (options.notice !== undefined && options.notice.length > 0) {
     lines.push(
-      `<p class="${loginStyles.lead}" role="status">${escapeHtml(options.notice)}</p>`
+      `<p class="${loginStyles.notice}" role="status">${escapeHtml(options.notice)}</p>`
     );
   }
 
@@ -533,8 +547,10 @@ const messageLines = (options: LoginDocumentOptions): readonly string[] => {
 
 const emailForm = (email: string): readonly string[] => [
   `<form class="${loginStyles.form}" method="post" action="/auth/request-code">`,
+  `<div class="${loginStyles.field}">`,
   `<label class="${loginStyles.label}" for="email">Work email</label>`,
-  `<input class="${loginStyles.input}" id="email" name="email" type="email" autocomplete="email" required value="${escapeHtml(email)}">`,
+  `<input class="${loginStyles.input}" id="email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" placeholder="you@company.com" required value="${escapeHtml(email)}">`,
+  "</div>",
   `<button class="${loginStyles.button}" type="submit">Send sign-in code</button>`,
   "</form>",
 ];
@@ -543,8 +559,10 @@ const codeForm = (email: string): readonly string[] => [
   `<form class="${loginStyles.form}" method="post" action="/auth/verify-code">`,
   `<input type="hidden" name="email" value="${escapeHtml(email)}">`,
   `<p class="${loginStyles.lead}">Code sent to ${escapeHtml(email)}</p>`,
+  `<div class="${loginStyles.field}">`,
   `<label class="${loginStyles.label}" for="code">6-digit code</label>`,
-  `<input class="${loginStyles.input}" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>`,
+  `<input class="${loginStyles.codeInput}" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>`,
+  "</div>",
   `<button class="${loginStyles.button}" type="submit">Sign in</button>`,
   "</form>",
   `<a class="${loginStyles.link}" href="/login">Use a different email</a>`,
@@ -563,10 +581,21 @@ export const renderLoginDocument = (
 
   const html = [
     `<main class="${loginStyles.page}">`,
+    `<section class="${loginStyles.card}">`,
+    `<div class="${loginStyles.brandRow}">`,
+    `<span class="${loginStyles.brandMark}" aria-hidden="true">ET</span>`,
+    `<p class="${loginStyles.brand}">Endless Testing</p>`,
+    "</div>",
+    `<header class="${loginStyles.header}">`,
     `<h1 class="${loginStyles.title}">Sign in</h1>`,
     `<p class="${loginStyles.lead}">We email you a 6-digit code. No password needed.</p>`,
+    "</header>",
     ...messageLines(options),
     ...form,
+    `<div class="${loginStyles.footer}">`,
+    `<a class="${loginStyles.link}" href="/">Back to Endless Testing</a>`,
+    "</div>",
+    "</section>",
     "</main>",
   ].join("\n");
 

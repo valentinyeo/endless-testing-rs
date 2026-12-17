@@ -1,37 +1,37 @@
-@layer theme, utilities, rat-base;
+@layer rat-base, theme, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./";
 
-@layer theme {
-  :root {
-    --ink: CanvasText;
-  }
-}
-
 @theme inline {
   --color-*: initial;
   --color-accent: var(--accent);
+  --color-brand-soft: var(--pressed);
+  --color-brand-soft-foreground: var(--on-pressed);
+  --color-button: var(--surface-raised);
+  --color-button-ink: var(--ink);
   --color-canvas: var(--canvas);
-  --color-surface-raised: var(--surface-raised);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--on-primary);
-  --color-positive: var(--positive);
-  --color-positive-soft: var(--positive-soft);
-  --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-foreground: var(--ink);
   --color-muted: var(--surface);
   --color-muted-foreground: var(--text-muted);
-  --color-brand-soft: var(--pressed);
-  --color-brand-soft-foreground: var(--on-pressed);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--on-primary);
+  --color-primary-hover: var(--primary-hover);
   --color-rule: var(--rule);
   --color-rule-strong: var(--rule-strong);
-  --color-button: ButtonFace;
-  --color-button-ink: ButtonText;
-  --spacing-tight: var(--space-tight);
-  --spacing-small: var(--space-small);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-raised: var(--surface-raised);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --shadow-button: var(--elevation-button);
+  --shadow-card: var(--elevation-card);
+  --shadow-card-hover: var(--elevation-hover);
   --spacing-section: var(--space-section);
+  --spacing-small: var(--space-small);
+  --spacing-tight: var(--space-tight);
 }

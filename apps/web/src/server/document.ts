@@ -26,8 +26,10 @@ export const renderDocument = (application: RenderedDocument) =>
   [
     "<!doctype html>",
     '<html lang="en">',
-    '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
     '<meta name="color-scheme" content="light dark">',
+    '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">',
+    '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1117">',
     '<link rel="icon" href="data:,">',
     `<title>${escapeAttribute(application.title)}</title>`,
     `<meta name="description" content="${escapeAttribute(application.description)}">`,
