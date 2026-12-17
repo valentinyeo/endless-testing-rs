@@ -34,20 +34,9 @@ interface ParsedStripeSignature {
   readonly timestamp: number;
 }
 
-class BillingCheckoutError extends Data.TaggedError("BillingCheckoutError")<{
-  readonly status: number;
-}> {}
-
-class BillingCryptoError extends Data.TaggedError("BillingCryptoError")<{
-  readonly operation: string;
-}> {}
-
-class BillingStoreError extends Data.TaggedError("BillingStoreError")<{
-  readonly operation: string;
-}> {}
-
-class WebhookInvalidError extends Data.TaggedError("WebhookInvalidError")<{
-  readonly reason: string;
+class StripeBillingError extends Data.TaggedError("StripeBillingError")<{
+  readonly detail: string;
+  readonly kind: "checkout" | "crypto" | "store" | "webhook";
 }> {}
 
 const STRIPE_CHECKOUT_ENDPOINT = "https://api.stripe.com/v1/checkout/sessions";
@@ -162,7 +151,10 @@ export const createTrialCheckoutSession = (
     const response = yield* client.execute(request);
 
     if (response.status >= 300) {
-      return yield* new BillingCheckoutError({ status: response.status });
+      return yield* new StripeBillingError({
+        detail: String(response.status),
+        kind: "checkout",
+      });
     }
 
     const payload = yield* response.json;
@@ -239,11 +231,14 @@ export const computeStripeWebhookSignature = (
   payload: string,
   timestamp: number,
   secret: string
-): Effect.Effect<string, BillingCryptoError> =>
+): Effect.Effect<string, StripeBillingError> =>
   Effect.gen(function* computeStripeWebhookSignatureEffect() {
     const signingKey = yield* Effect.tryPromise({
       catch: () =>
-        new BillingCryptoError({ operation: "stripe.hmac.importKey" }),
+        new StripeBillingError({
+          detail: "stripe.hmac.importKey",
+          kind: "crypto",
+        }),
       try: () =>
         globalThis.crypto.subtle.importKey(
           "raw",
@@ -257,7 +252,8 @@ export const computeStripeWebhookSignature = (
     const signedPayload = `${timestamp}.${payload}`;
 
     const signature = yield* Effect.tryPromise({
-      catch: () => new BillingCryptoError({ operation: "stripe.hmac.sign" }),
+      catch: () =>
+        new StripeBillingError({ detail: "stripe.hmac.sign", kind: "crypto" }),
       try: () =>
         globalThis.crypto.subtle.sign(
           "HMAC",
@@ -311,9 +307,9 @@ export const verifyStripeWebhookSignature = (
 const executeRun = (
   statement: CloudflareD1PreparedStatement,
   operation: string
-): Effect.Effect<void, BillingStoreError> =>
+): Effect.Effect<void, StripeBillingError> =>
   Effect.tryPromise({
-    catch: () => new BillingStoreError({ operation }),
+    catch: () => new StripeBillingError({ detail: operation, kind: "store" }),
     try: () => statement.run(),
   }).pipe(Effect.asVoid);
 
@@ -321,7 +317,7 @@ const applyCheckoutCompleted = (
   db: CloudflareD1Database,
   object: StripeEventObject,
   nowMs: number
-): Effect.Effect<boolean, BillingStoreError> => {
+): Effect.Effect<boolean, StripeBillingError> => {
   const userId = (object.client_reference_id ?? "").trim();
   const customerId = (object.customer ?? "").trim();
   const email = (object.customer_email ?? "").trim().toLowerCase();
@@ -356,7 +352,7 @@ const applySubscriptionUpdated = (
   db: CloudflareD1Database,
   object: StripeEventObject,
   nowMs: number
-): Effect.Effect<boolean, BillingStoreError> => {
+): Effect.Effect<boolean, StripeBillingError> => {
   const customerId = (object.customer ?? "").trim();
 
   if (customerId.length === 0) {
@@ -380,7 +376,7 @@ const applySubscriptionDeleted = (
   db: CloudflareD1Database,
   object: StripeEventObject,
   nowMs: number
-): Effect.Effect<boolean, BillingStoreError> => {
+): Effect.Effect<boolean, StripeBillingError> => {
   const customerId = (object.customer ?? "").trim();
 
   if (customerId.length === 0) {
@@ -401,7 +397,7 @@ const applyEventToDatabase = (
   db: CloudflareD1Database,
   event: StripeWebhookEvent,
   nowMs: number
-): Effect.Effect<boolean, BillingStoreError> =>
+): Effect.Effect<boolean, StripeBillingError> =>
   Match.value(event.type).pipe(
     Match.when("checkout.session.completed", () =>
       applyCheckoutCompleted(db, event.data.object, nowMs)
@@ -424,7 +420,10 @@ export const applyStripeWebhookEvent = (
     const webhookSecret = (env?.STRIPE_WEBHOOK_SECRET ?? "").trim();
 
     if (webhookSecret.length === 0 || signatureHeader.trim().length === 0) {
-      return yield* new WebhookInvalidError({ reason: "missing_secret" });
+      return yield* new StripeBillingError({
+        detail: "missing_secret",
+        kind: "webhook",
+      });
     }
 
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -438,7 +437,10 @@ export const applyStripeWebhookEvent = (
     );
 
     if (!valid) {
-      return yield* new WebhookInvalidError({ reason: "invalid_signature" });
+      return yield* new StripeBillingError({
+        detail: "invalid_signature",
+        kind: "webhook",
+      });
     }
 
     const event = yield* Schema.decodeUnknownEffect(StripeWebhookEventJson)(
@@ -446,7 +448,11 @@ export const applyStripeWebhookEvent = (
     ).pipe(
       Effect.tapError(Effect.logError),
       Effect.mapError(
-        () => new WebhookInvalidError({ reason: "invalid_payload" })
+        () =>
+          new StripeBillingError({
+            detail: "invalid_payload",
+            kind: "webhook",
+          })
       )
     );
 
@@ -460,11 +466,11 @@ export const applyStripeWebhookEvent = (
 
     return okWebhookResult(handled);
   }).pipe(
-    Effect.catchTags({
-      BillingStoreError: (failure) =>
-        Effect.logError(
-          `Stripe webhook store write failed (${failure.operation})`
-        ).pipe(Effect.as(failedWebhookResult)),
-      WebhookInvalidError: () => Effect.succeed(invalidWebhookResult),
-    })
+    Effect.catchTag("StripeBillingError", (failure) =>
+      failure.kind === "store"
+        ? Effect.logError(
+            `Stripe webhook store write failed (${failure.detail})`
+          ).pipe(Effect.as(failedWebhookResult))
+        : Effect.succeed(invalidWebhookResult)
+    )
   );
